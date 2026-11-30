@@ -1,5 +1,7 @@
 package ir.jaroo.ai
 
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -12,17 +14,23 @@ class LlmEngineTest {
     @Test
     fun fakeStreamsTokensInOrder() = runBlocking {
         val engine = FakeLlmEngine(chunks = listOf("یک ", "دو ", "سه"))
-        engine.load("/tmp/model.gguf")
+        engine.load("/tmp/model.litertlm")
 
-        val tokens = engine.generate("سلام").toList()
+        val tokens = engine.generate("سلام", GenParams())
+            .filterIsInstance<GenEvent.Token>()
+            .map { it.text }
+            .toList()
 
         assertEquals(listOf("یک ", "دو ", "سه"), tokens)
     }
 
     @Test
-    fun unloadedEngineEmitsNothing() = runBlocking {
+    fun generatingBeforeLoadReportsAnError() = runBlocking {
         val engine = FakeLlmEngine()
-        assertTrue(engine.generate("x").toList().isEmpty())
+
+        val events = engine.generate("x", GenParams()).toList()
+
+        assertTrue(events.single() is GenEvent.Error)
     }
 
     @Test
@@ -30,9 +38,12 @@ class LlmEngineTest {
         val engine = FakeLlmEngine()
         engine.load("m")
         assertTrue(engine.isLoaded)
+
         engine.unload()
         assertFalse(engine.isLoaded)
-        assertTrue(engine.generate("x").toList().isEmpty())
+
+        val events = engine.generate("x", GenParams()).toList()
+        assertTrue(events.single() is GenEvent.Error)
     }
 
     @Test
@@ -40,6 +51,8 @@ class LlmEngineTest {
         val engine = UnavailableLlmEngine()
         assertFalse(engine.load("m"))
         assertFalse(engine.isLoaded)
-        assertTrue(engine.generate("x").toList().all { it.isEmpty() })
+
+        val events = engine.generate("x", GenParams()).toList()
+        assertTrue(events.single() is GenEvent.Error)
     }
 }

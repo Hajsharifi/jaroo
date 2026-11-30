@@ -37,10 +37,14 @@ class ChatAdvisor(
                 val context = summary?.let { contextBuilder.toPromptContext(it) } ?: "SUMMARY\nempty\nEND_SUMMARY"
                 val prompt = PromptTemplates.build(context, question)
                 var emitted = false
-                engine.generate(prompt, maxTokens = 256).collect { chunk ->
-                    if (chunk.isNotEmpty()) {
-                        emitted = true
-                        emit(chunk)
+                engine.generate(prompt, GenParams(maxTokens = 256)).collect { event ->
+                    when (event) {
+                        is GenEvent.Token -> if (event.text.isNotEmpty()) {
+                            emitted = true
+                            emit(event.text)
+                        }
+                        is GenEvent.Error -> Unit
+                        is GenEvent.Done -> Unit
                     }
                 }
                 if (!emitted) emit(AnswerComposer.compose(question, summary))
