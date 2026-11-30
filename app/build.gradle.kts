@@ -12,10 +12,10 @@ android {
 
     defaultConfig {
         applicationId = "ir.jaroo"
-        minSdk = 30
+        minSdk = 31
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1.0"
         vectorDrawables.useSupportLibrary = true
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -35,15 +35,7 @@ android {
         }
         jniLibs {
             useLegacyPackaging = true
-        }
-    }
-
-    ndkVersion = "27.3.13750724"
-
-    externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.31.6"
+            pickFirsts += "**/liblitertlm_jni.so"
         }
     }
 
@@ -82,7 +74,11 @@ android {
 
     kotlinOptions {
         jvmTarget = "17"
-        freeCompilerArgs += listOf("-Xopt-in=kotlin.RequiresOptIn")
+        // LiteRT-LM 0.18.1 ships Kotlin 2.2 metadata; this project compiles with 2.0.
+        freeCompilerArgs += listOf(
+            "-Xopt-in=kotlin.RequiresOptIn",
+            "-Xskip-metadata-version-check"
+        )
     }
 
     defaultConfig {
@@ -90,6 +86,23 @@ android {
             abiFilters += listOf("arm64-v8a")
         }
     }
+}
+
+/*
+ * LiteRT-LM 0.18.1 depends on kotlinx-coroutines 1.11, whose Kotlin 2.2 metadata
+ * Room 2.6's bundled kotlinx-metadata (max 2.0) cannot read. Pin the coroutines
+ * version this project is already compiled and tested against.
+ */
+configurations.all {
+    resolutionStrategy.force(
+        "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1",
+        "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.1",
+        "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1",
+        // LiteRT-LM pulls Kotlin 2.4 stdlib/reflect; this project compiles with 2.0.
+        "org.jetbrains.kotlin:kotlin-stdlib:2.0.0",
+        "org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.0.0",
+        "org.jetbrains.kotlin:kotlin-reflect:2.0.0"
+    )
 }
 
 dependencies {
@@ -120,6 +133,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.6.0")
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.1")
 
     kapt("androidx.room:room-compiler:2.6.1")
 
