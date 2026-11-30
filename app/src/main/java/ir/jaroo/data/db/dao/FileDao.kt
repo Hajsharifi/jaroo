@@ -31,6 +31,9 @@ interface FileDao {
     @Query("SELECT * FROM scanned_files WHERE scanSessionId = :sessionId AND isDeleted = 0")
     suspend fun getAllBySession(sessionId: Long): List<ScannedFile>
 
+    @Query("SELECT sf.* FROM scanned_files sf INNER JOIN file_tag_cross_ref ftcr ON sf.id = ftcr.fileId WHERE ftcr.tagName = :tag AND sf.scanSessionId = :sessionId AND sf.isDeleted = 0 ORDER BY sf.sizeBytes DESC")
+    suspend fun filesByTag(tag: String, sessionId: Long): List<ScannedFile>
+
     @Query("SELECT * FROM scanned_files WHERE scanSessionId = :sessionId AND hashFull = :hash AND isDeleted = 0")
     suspend fun getByHash(hash: String, sessionId: Long): List<ScannedFile>
 

@@ -31,6 +31,9 @@ class FileRepository constructor(
     suspend fun getAllFilesBySession(sessionId: Long): List<ScannedFile> =
         fileDao.getAllBySession(sessionId)
 
+    suspend fun filesByTag(tag: String, sessionId: Long): List<ScannedFile> =
+        fileDao.filesByTag(tag, sessionId)
+
     suspend fun getFilesByHash(hash: String, sessionId: Long): List<ScannedFile> =
         fileDao.getByHash(hash, sessionId)
 
