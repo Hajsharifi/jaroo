@@ -26,6 +26,14 @@ object SettingsKeys {
     val THEME_MODE = intPreferencesKey("theme_mode")
     val FIRST_RUN_COMPLETE = booleanPreferencesKey("first_run_complete")
     val ALL_FILES_ACCESS_GRANTED = booleanPreferencesKey("all_files_access_granted")
+    val SCAN_PHASE = stringPreferencesKey("scan_phase")
+    val SCAN_PHASE_FRACTION = floatPreferencesKey("scan_phase_fraction")
+    val SCAN_FILES_SEEN = intPreferencesKey("scan_files_seen")
+    val SCAN_TOTAL_FILES = intPreferencesKey("scan_total_files")
+    val SCAN_BYTES = longPreferencesKey("scan_bytes")
+    val SCAN_CURRENT_PATH = stringPreferencesKey("scan_current_path")
+    val SCAN_PAUSED = booleanPreferencesKey("scan_paused")
+    val SCAN_SAVED_AT = longPreferencesKey("scan_saved_at")
 }
 
 /** Default values for every setting. */

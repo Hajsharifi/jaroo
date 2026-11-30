@@ -5,6 +5,8 @@ import androidx.datastore.preferences.core.edit
 import ir.jaroo.data.prefs.SettingsDefaults
 import ir.jaroo.data.prefs.SettingsKeys
 import ir.jaroo.data.prefs.jarooSettings
+import ir.jaroo.scan.ScanPhase
+import ir.jaroo.scan.ScanProgress
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -128,5 +130,47 @@ class SettingsRepository constructor(
 
     suspend fun setAllFilesAccessGranted(value: Boolean) {
         context.jarooSettings.edit { it[SettingsKeys.ALL_FILES_ACCESS_GRANTED] = value }
+    }
+
+    /** Last scan snapshot, or null when there is nothing to resume. */
+    val savedScanProgress: Flow<ScanProgress?> = data.map { prefs ->
+        val phase = prefs[SettingsKeys.SCAN_PHASE]
+            ?.let { name -> runCatching { ScanPhase.valueOf(name) }.getOrNull() }
+            ?: return@map null
+        ScanProgress(
+            filesSeen = prefs[SettingsKeys.SCAN_FILES_SEEN] ?: 0,
+            bytesScanned = prefs[SettingsKeys.SCAN_BYTES] ?: 0L,
+            currentPath = prefs[SettingsKeys.SCAN_CURRENT_PATH],
+            phase = phase,
+            phaseFraction = prefs[SettingsKeys.SCAN_PHASE_FRACTION] ?: 0f,
+            totalFiles = prefs[SettingsKeys.SCAN_TOTAL_FILES] ?: 0,
+            paused = prefs[SettingsKeys.SCAN_PAUSED] ?: false
+        )
+    }
+
+    suspend fun saveScanProgress(progress: ScanProgress) {
+        context.jarooSettings.edit { prefs ->
+            prefs[SettingsKeys.SCAN_PHASE] = progress.phase.name
+            prefs[SettingsKeys.SCAN_PHASE_FRACTION] = progress.phaseFraction
+            prefs[SettingsKeys.SCAN_FILES_SEEN] = progress.filesSeen
+            prefs[SettingsKeys.SCAN_TOTAL_FILES] = progress.totalFiles
+            prefs[SettingsKeys.SCAN_BYTES] = progress.bytesScanned
+            prefs[SettingsKeys.SCAN_CURRENT_PATH] = progress.currentPath ?: ""
+            prefs[SettingsKeys.SCAN_PAUSED] = progress.paused
+            prefs[SettingsKeys.SCAN_SAVED_AT] = System.currentTimeMillis()
+        }
+    }
+
+    suspend fun clearScanProgress() {
+        context.jarooSettings.edit { prefs ->
+            prefs.remove(SettingsKeys.SCAN_PHASE)
+            prefs.remove(SettingsKeys.SCAN_PHASE_FRACTION)
+            prefs.remove(SettingsKeys.SCAN_FILES_SEEN)
+            prefs.remove(SettingsKeys.SCAN_TOTAL_FILES)
+            prefs.remove(SettingsKeys.SCAN_BYTES)
+            prefs.remove(SettingsKeys.SCAN_CURRENT_PATH)
+            prefs.remove(SettingsKeys.SCAN_PAUSED)
+            prefs.remove(SettingsKeys.SCAN_SAVED_AT)
+        }
     }
 }
