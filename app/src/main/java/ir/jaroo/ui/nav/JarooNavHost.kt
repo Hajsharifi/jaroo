@@ -17,6 +17,7 @@ import androidx.navigation.navArgument
 import ir.jaroo.ui.category.CategoryScreen
 import ir.jaroo.ui.chat.ChatScreen
 import ir.jaroo.ui.dashboard.DashboardScreen
+import ir.jaroo.ui.models.ModelsScreen
 import ir.jaroo.ui.settings.SettingsScreen
 import ir.jaroo.ui.trash.TrashScreen
 
@@ -24,6 +25,7 @@ private data class Tab(val route: String, val label: String, val emoji: String)
 
 private val tabs = listOf(
     Tab("dashboard", "حافظه", "💾"),
+    Tab("models", "مدل‌ها", "🧠"),
     Tab("trash", "سبد", "🗑"),
     Tab("chat", "چت", "💬"),
     Tab("settings", "تنظیمات", "⚙")
@@ -79,6 +81,7 @@ fun JarooNavHost() {
             }
             composable("trash") { TrashScreen() }
             composable("chat") { ChatScreen() }
+            composable("models") { ModelsScreen() }
             composable("settings") { SettingsScreen() }
         }
     }

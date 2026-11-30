@@ -139,13 +139,14 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun downloadDefaultModel() {
         _state.value = _state.value.copy(
-            message = "دانلود مدل در این نسخه فعال نیست؛ فایل GGUF را دستی نصب کن. " +
-                "اجرای مدل هم در این نسخه فعال نیست و پاسخ‌ها از دادهٔ اسکن ساخته می‌شوند."
+            message = "دانلود و فعال‌سازی مدل‌ها از تب «مدل‌ها» انجام می‌شود."
         )
     }
 
-    fun catalogSummary(): String =
-        ModelCatalog.default.displayName + " · " + "دانلود غیرفعال (بدون checksum تأییدشده)"
+    fun catalogSummary(): String {
+        val model = ModelCatalog.default
+        return "${model.displayName} · ${model.sizeBytes / (1024 * 1024)} مگابایت · ${model.license}"
+    }
 
     fun clearMessage() {
         _state.value = _state.value.copy(message = null)
