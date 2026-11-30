@@ -1,5 +1,6 @@
 package ir.jaroo.ai
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -11,8 +12,8 @@ import java.io.InputStream
 import java.security.MessageDigest
 
 /**
- * Downloads and stores GGUF model files with mandatory checksum verification,
- * and tracks the single active model.
+ * Downloads and stores LiteRT-LM model files with mandatory checksum
+ * verification, resumable downloads, and tracking of installed models.
  */
 class ModelManager(
     private val modelsDir: File,
@@ -20,7 +21,12 @@ class ModelManager(
     private val wifiAvailable: () -> Boolean = { true }
 ) {
 
-    fun modelFile(id: String): File = File(modelsDir, "$id.gguf")
+    fun modelFile(id: String): File {
+        val catalogName = ModelCatalog.byId(id)?.effectiveFileName
+        return File(modelsDir, catalogName ?: "$id.litertlm")
+    }
+
+    fun modelFile(info: ModelInfo): File = File(modelsDir, info.effectiveFileName)
 
     fun activeModelFile(id: String): File? = modelFile(id).takeIf { it.isFile && it.length() > 0 }
 
@@ -28,86 +34,127 @@ class ModelManager(
 
     fun delete(id: String): Boolean = modelFile(id).delete()
 
+    /** Bytes already downloaded for [info], so the UI can show a resume point. */
+    fun partialBytes(info: ModelInfo): Long {
+        val part = partFile(info)
+        return if (part.isFile) part.length() else 0L
+    }
+
+    private fun partFile(info: ModelInfo): File = File(modelsDir, "${info.id}.part")
+
     /**
-     * Streams the model into a temporary file, verifies SHA-256 and only then
-     * renames it into place. A mismatch or cancellation deletes the temp file.
+     * Streams the model into a `.part` file, resuming with a Range request when
+     * a previous attempt left one, verifies SHA-256 over the whole file and only
+     * then renames it into place.
+     *
+     * Network failures keep the `.part` file so the next attempt resumes; a
+     * checksum mismatch deletes it because the bytes are unusable.
      */
     fun download(info: ModelInfo): Flow<DownloadState> = flow {
         if (!info.enabled) {
-            emit(DownloadState.Failed("دانلود این مدل در این نسخه فعال نیست؛ فایل GGUF را دستی نصب کن."))
+            emit(DownloadState.Failed("دانلود این مدل در این نسخه فعال نیست."))
             return@flow
         }
         if (!wifiAvailable()) {
             emit(DownloadState.Failed("دانلود مدل فقط روی وای‌فای مجاز است."))
             return@flow
         }
-        if (info.url.isBlank() || info.sha256.isBlank()) {
+        if (info.url.isBlank() || info.sha256.isBlank() || info.sizeBytes <= 0L) {
             emit(DownloadState.Failed("اطلاعات مدل کامل نیست."))
             return@flow
         }
 
         modelsDir.mkdirs()
-        val temp = File(modelsDir, "${info.id}.part")
-        val target = modelFile(info.id)
-        temp.delete()
+        val temp = partFile(info)
+        val target = modelFile(info)
+
+        var existing = temp.length().coerceAtLeast(0L)
+        if (existing >= info.sizeBytes) {
+            temp.delete()
+            existing = 0L
+        }
+
+        val builder = Request.Builder().url(info.url)
+        if (existing > 0L) builder.header("Range", "bytes=$existing-")
+
+        val response = try {
+            client.newCall(builder.build()).execute()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            emit(DownloadState.Failed(t.message ?: "خطای شبکه در دانلود"))
+            return@flow
+        }
+
+        if (!response.isSuccessful) {
+            val code = response.code
+            response.close()
+            emit(DownloadState.Failed("دانلود ناموفق (کد $code)"))
+            return@flow
+        }
+
+        val body = response.body
+        if (body == null) {
+            response.close()
+            emit(DownloadState.Failed("پاسخ خالی بود"))
+            return@flow
+        }
+
+        // A server that ignores Range returns 200 with the whole body; start over.
+        val append = existing > 0L && response.code == 206
+        if (existing > 0L && !append) existing = 0L
+
+        var read = existing
+        var lastEmit = read
 
         try {
-            val request = Request.Builder().url(info.url).build()
-            val response = client.newCall(request).execute()
-            if (!response.isSuccessful) {
-                emit(DownloadState.Failed("دانلود ناموفق (کد ${response.code})"))
-                return@flow
-            }
-
-            val body = response.body ?: run {
-                emit(DownloadState.Failed("پاسخ خالی بود"))
-                return@flow
-            }
-
-            val total = body.contentLength().takeIf { it > 0 } ?: info.sizeBytes
-            val digest = MessageDigest.getInstance("SHA-256")
-            var read = 0L
-            var lastEmit = 0L
-
-            body.byteStream().use { input ->
-                temp.outputStream().use { output ->
+            java.io.FileOutputStream(temp, append).use { output ->
+                body.byteStream().use { input ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
                         val n = input.read(buffer)
                         if (n <= 0) break
                         output.write(buffer, 0, n)
-                        digest.update(buffer, 0, n)
                         read += n
                         if (read - lastEmit >= 512 * 1024) {
                             lastEmit = read
-                            emit(DownloadState.Progress(read, total))
+                            emit(DownloadState.Progress(read, info.sizeBytes))
                         }
                     }
                 }
             }
-
-            val actual = digest.digest().toHex()
-            if (!actual.equals(info.sha256, ignoreCase = true)) {
-                temp.delete()
-                emit(DownloadState.Failed("checksum مطابقت ندارد؛ فایل ناقص پاک شد."))
-                return@flow
-            }
-
-            if (!temp.renameTo(target)) {
-                temp.delete()
-                emit(DownloadState.Failed("ذخیرهٔ فایل مدل ممکن نشد."))
-                return@flow
-            }
-
-            emit(DownloadState.Progress(read, read))
-            emit(DownloadState.Completed(target))
+        } catch (e: CancellationException) {
+            throw e
         } catch (t: Throwable) {
-            temp.delete()
-            emit(DownloadState.Failed(t.message ?: "خطای نامشخص در دانلود"))
+            emit(DownloadState.Failed(t.message ?: "دانلود قطع شد؛ دوباره تلاش کن."))
+            return@flow
+        } finally {
+            response.close()
         }
+
+        if (read != info.sizeBytes) {
+            emit(DownloadState.Failed("فایل ناقص است؛ دوباره دانلود کن."))
+            return@flow
+        }
+
+        if (!sha256Of(temp).equals(info.sha256, ignoreCase = true)) {
+            temp.delete()
+            emit(DownloadState.Failed("checksum مطابقت ندارد؛ فایل ناقص پاک شد."))
+            return@flow
+        }
+
+        if (target.exists()) target.delete()
+        if (!temp.renameTo(target)) {
+            temp.delete()
+            emit(DownloadState.Failed("ذخیرهٔ فایل مدل ممکن نشد."))
+            return@flow
+        }
+
+        emit(DownloadState.Progress(read, read))
+        emit(DownloadState.Completed(target))
     }.flowOn(Dispatchers.IO)
 
-    /** Copies a user-picked GGUF into the models directory. */
+    /** Copies a user-picked model file into the models directory. */
     fun importStream(id: String, input: InputStream): File {
         modelsDir.mkdirs()
         val target = modelFile(id)
@@ -122,6 +169,19 @@ class ModelManager(
             throw IllegalStateException("could not store imported model")
         }
         return target
+    }
+
+    private fun sha256Of(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(256 * 1024)
+            while (true) {
+                val n = input.read(buffer)
+                if (n <= 0) break
+                digest.update(buffer, 0, n)
+            }
+        }
+        return digest.digest().toHex()
     }
 
     private fun ByteArray.toHex(): String {

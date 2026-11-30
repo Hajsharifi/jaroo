@@ -71,8 +71,31 @@ class ModelManagerTest {
 
     @Test
     fun disabledModelIsRejected() = runBlocking {
-        val states = ModelManager(modelsDir).download(ModelCatalog.default).toList()
+        val states = ModelManager(modelsDir)
+            .download(ModelCatalog.default.copy(enabled = false))
+            .toList()
         assertTrue(states.single() is DownloadState.Failed)
+    }
+
+    @Test
+    fun resumesFromAPartialFileUsingARangeRequest() = runBlocking {
+        val payload = ByteArray(1024 * 1024) { (it % 251).toByte() }
+        val half = payload.size / 2
+        modelsDir.mkdirs()
+        java.io.File(modelsDir, "test-model.part").writeBytes(payload.copyOfRange(0, half))
+
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(206)
+                .setBody(okio.Buffer().write(payload.copyOfRange(half, payload.size)))
+        )
+
+        val states = ModelManager(modelsDir).download(info(payload)).toList()
+        val completed = states.filterIsInstance<DownloadState.Completed>().single()
+
+        assertEquals(payload.size.toLong(), completed.file.length())
+        assertArrayEquals(payload, completed.file.readBytes())
+        assertEquals("bytes=$half-", server.takeRequest().getHeader("Range"))
     }
 
     @Test
