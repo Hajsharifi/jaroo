@@ -37,6 +37,9 @@ interface TrashDao {
     @Query("SELECT SUM(sizeBytes) FROM trash_entries WHERE isPurged = 0 AND isRestored = 0")
     suspend fun sumActiveSize(): Long?
 
+    @Query("SELECT SUM(sizeBytes) FROM trash_entries WHERE isPurged = 1")
+    suspend fun sumPurgedSize(): Long?
+
     @Query("UPDATE trash_entries SET isRestored = 1, restoredAt = :now WHERE id = :id")
     suspend fun markRestored(id: Long, now: Long)
 

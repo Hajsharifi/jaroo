@@ -1,0 +1,76 @@
+package ir.jaroo.ui.dashboard
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import ir.jaroo.data.db.JarooDatabase
+import ir.jaroo.data.repo.FileRepository
+import ir.jaroo.data.repo.ScanRepository
+import ir.jaroo.data.repo.TrashRepository
+import ir.jaroo.di.DatabaseModule
+import ir.jaroo.scan.CategoryCatalog
+import ir.jaroo.scan.metadata.AndroidStorageStatsProvider
+import ir.jaroo.service.ScanService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class DashboardViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val db: JarooDatabase by lazy { DatabaseModule.provideDatabase(application) }
+    private val fileRepo by lazy { FileRepository(db) }
+    private val scanRepo by lazy { ScanRepository(db) }
+    private val trashRepo by lazy { TrashRepository(db) }
+    private val statsProvider = AndroidStorageStatsProvider()
+
+    private val _state = MutableStateFlow(DashboardState())
+    val state: StateFlow<DashboardState> = _state.asStateFlow()
+
+    fun refresh() {
+        viewModelScope.launch {
+            val storage = withContext(Dispatchers.IO) { statsProvider.read() }
+            val latest = withContext(Dispatchers.IO) { scanRepo.getLatestSession() }
+            val freed = withContext(Dispatchers.IO) { trashRepo.sumPurgedSize() }
+            val pending = withContext(Dispatchers.IO) { trashRepo.sumActiveSize() }
+
+            val categories = if (latest == null) {
+                emptyList()
+            } else {
+                val stats = withContext(Dispatchers.IO) {
+                    fileRepo.getTagStatsForSession(latest.id)
+                }
+                val counts = stats.associate { it.tagName to it }
+
+                CategoryCatalog.orderedNames.mapNotNull { name ->
+                    val s = counts[name] ?: return@mapNotNull null
+                    val info = CategoryCatalog.info(name)
+                    CategorySummary(
+                        tag = name,
+                        title = info.title,
+                        count = s.count,
+                        totalBytes = s.totalSize,
+                        isWarning = info.warning,
+                        aiHint = info.fallbackHint
+                    )
+                }
+            }
+
+            _state.value = DashboardStateBuilder.build(
+                storage = storage,
+                freedBytes = freed,
+                trashBytes = pending,
+                categories = categories,
+                hasCompletedScan = latest?.isCompleted == true,
+                scanning = latest != null && !latest.isCompleted && !latest.isCancelled
+            )
+        }
+    }
+
+    fun startScan() {
+        ScanService.start(getApplication())
+        _state.value = _state.value.copy(scanning = true)
+    }
+}

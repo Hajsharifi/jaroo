@@ -78,6 +78,9 @@ class FileRepository constructor(
     suspend fun getAllTagCountsForSession(sessionId: Long): List<TagDao.TagCount> =
         tagDao.getAllTagCountsForSession(sessionId)
 
+    suspend fun getTagStatsForSession(sessionId: Long): List<TagDao.TagStats> =
+        tagDao.getAllTagStatsForSession(sessionId)
+
     suspend fun getUnionBytes(tags: List<String>, sessionId: Long): Long =
         tagDao.unionBytes(tags, sessionId) ?: 0
 

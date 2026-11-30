@@ -22,6 +22,9 @@ fun String.toPersianDigits(): String {
  */
 fun Long.toPersianDigits(): String = this.toString().toPersianDigits()
 
+/** Extension on Int to convert to Persian digits string. */
+fun Int.toPersianDigits(): String = this.toString().toPersianDigits()
+
 /**
  * Formats a byte count into a human-readable Persian string (B, KB, MB, GB, TB).
  */

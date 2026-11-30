@@ -43,6 +43,9 @@ interface TagDao {
     @Query("SELECT tagName, COUNT(*) as count, SUM(sf.sizeBytes) as totalSize FROM file_tag_cross_ref ftcr JOIN scanned_files sf ON ftcr.fileId = sf.id WHERE ftcr.tagName IN (:tags) AND sf.scanSessionId = :sessionId AND sf.isDeleted = 0 GROUP BY tagName")
     suspend fun getTagStatsForSession(sessionId: Long, tags: List<String>): List<TagStats>
 
+    @Query("SELECT tagName, COUNT(*) as count, SUM(sf.sizeBytes) as totalSize FROM file_tag_cross_ref ftcr JOIN scanned_files sf ON ftcr.fileId = sf.id WHERE sf.scanSessionId = :sessionId AND sf.isDeleted = 0 GROUP BY tagName")
+    suspend fun getAllTagStatsForSession(sessionId: Long): List<TagStats>
+
     @Query("SELECT tagName, COUNT(*) as count FROM file_tag_cross_ref ftcr JOIN scanned_files sf ON ftcr.fileId = sf.id WHERE sf.scanSessionId = :sessionId AND sf.isDeleted = 0 GROUP BY tagName")
     suspend fun getAllTagCountsForSession(sessionId: Long): List<TagCount>
 

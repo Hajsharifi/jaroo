@@ -27,6 +27,8 @@ class TrashRepository constructor(
 
     suspend fun sumActiveSize(): Long = trashDao.sumActiveSize() ?: 0
 
+    suspend fun sumPurgedSize(): Long = trashDao.sumPurgedSize() ?: 0
+
     suspend fun markRestored(id: Long, now: Long) = trashDao.markRestored(id, now)
 
     suspend fun markPurged(id: Long, now: Long) = trashDao.markPurged(id, now)
