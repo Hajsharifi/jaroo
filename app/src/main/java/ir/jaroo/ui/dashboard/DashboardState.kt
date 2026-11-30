@@ -1,6 +1,7 @@
 package ir.jaroo.ui.dashboard
 
 import ir.jaroo.scan.metadata.StorageSummary
+import ir.jaroo.scan.ScanProgress
 
 /** One recommendation category as shown on the dashboard. */
 data class CategorySummary(
@@ -26,7 +27,8 @@ data class DashboardState(
     val trashBytes: Long = 0,
     val categories: List<CategorySummary> = emptyList(),
     val hasCompletedScan: Boolean = false,
-    val scanning: Boolean = false
+    val scanning: Boolean = false,
+    val progress: ScanProgress? = null
 )
 
 /** Builds dashboard state from raw inputs. Pure so it is easy to test. */

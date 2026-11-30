@@ -9,6 +9,7 @@ import ir.jaroo.data.repo.ScanRepository
 import ir.jaroo.data.repo.TrashRepository
 import ir.jaroo.di.DatabaseModule
 import ir.jaroo.scan.CategoryCatalog
+import ir.jaroo.scan.ScanProgressBus
 import ir.jaroo.scan.metadata.AndroidStorageStatsProvider
 import ir.jaroo.service.ScanService
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +29,18 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val _state = MutableStateFlow(DashboardState())
     val state: StateFlow<DashboardState> = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            ScanProgressBus.progress.collect { progress ->
+                if (progress == null) return@collect
+                _state.value = _state.value.copy(
+                    progress = progress,
+                    scanning = !progress.paused && progress.overallPercent < 100f
+                )
+            }
+        }
+    }
 
     fun refresh() {
         viewModelScope.launch {
@@ -58,14 +71,17 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             }
 
+            val previous = _state.value
             _state.value = DashboardStateBuilder.build(
                 storage = storage,
                 freedBytes = freed,
                 trashBytes = pending,
                 categories = categories,
                 hasCompletedScan = latest?.isCompleted == true,
-                scanning = latest != null && !latest.isCompleted && !latest.isCancelled
-            )
+                scanning = previous.progress
+                    ?.let { !it.paused && it.overallPercent < 100f }
+                    ?: (latest != null && !latest.isCompleted && !latest.isCancelled)
+            ).copy(progress = previous.progress)
         }
     }
 

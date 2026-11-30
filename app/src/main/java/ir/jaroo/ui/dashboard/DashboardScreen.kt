@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import ir.jaroo.scan.ScanPhase
 import ir.jaroo.util.formatBytesPrecise
 import ir.jaroo.util.toPersianDigits
 
@@ -108,15 +109,52 @@ private fun StorageCard(state: DashboardState, onScan: () -> Unit) {
                 )
             }
             Spacer(Modifier.size(12.dp))
-            if (state.scanning) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    LinearProgressIndicator(modifier = Modifier.size(18.dp))
+            val progress = state.progress
+            if (state.scanning || progress?.paused == true) {
+                Column(Modifier.fillMaxWidth()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            "${(progress?.overallPercent?.toInt() ?: 0).toPersianDigits()}٪",
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (progress?.paused == true) {
+                                "متوقف شد — برای ادامه دوباره اسکن کن"
+                            } else {
+                                phaseLabel(progress?.phase)
+                            },
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     Spacer(Modifier.size(8.dp))
-                    Text("در حال اسکن…", fontSize = 14.sp)
+                    LinearProgressIndicator(
+                        progress = { ((progress?.overallPercent ?: 0f) / 100f).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    val total = progress?.totalFiles ?: 0
+                    if (total > 0) {
+                        Spacer(Modifier.size(6.dp))
+                        Text(
+                            "${(progress?.filesSeen ?: 0).toPersianDigits()} از ${total.toPersianDigits()} فایل" +
+                                etaSuffix(progress?.etaSeconds),
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
-            } else {
+            }
+            if (!state.scanning) {
+                Spacer(Modifier.size(8.dp))
                 Button(onClick = onScan, modifier = Modifier.fillMaxWidth()) {
-                    Text("شروع اسکن", fontSize = 16.sp)
+                    Text(
+                        if (progress?.paused == true) "ادامهٔ اسکن" else "شروع اسکن",
+                        fontSize = 16.sp
+                    )
                 }
             }
         }
@@ -126,6 +164,25 @@ private fun StorageCard(state: DashboardState, onScan: () -> Unit) {
 private fun DashboardState.usedFractionSafe(): Float {
     if (totalBytes <= 0L) return 0f
     return (usedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+}
+
+private fun phaseLabel(phase: ScanPhase?): String = when (phase) {
+    ScanPhase.COUNTING -> "شمارش فایل‌ها…"
+    ScanPhase.METADATA -> "خواندن اطلاعات فایل‌ها…"
+    ScanPhase.HASHING -> "محاسبهٔ اثر انگشت…"
+    ScanPhase.DUPLICATES -> "یافتن تکراری‌ها…"
+    ScanPhase.TAGGING -> "دسته‌بندی فایل‌ها…"
+    ScanPhase.FINISHING -> "پایان اسکن…"
+    null -> "در حال اسکن…"
+}
+
+private fun etaSuffix(etaSeconds: Long?): String {
+    if (etaSeconds == null || etaSeconds <= 0L) return ""
+    return if (etaSeconds < 60L) {
+        " — حدود ${etaSeconds.toPersianDigits()} ثانیه"
+    } else {
+        " — حدود ${(etaSeconds / 60L).toPersianDigits()} دقیقه"
+    }
 }
 
 @Composable

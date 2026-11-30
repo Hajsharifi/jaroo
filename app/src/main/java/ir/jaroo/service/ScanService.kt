@@ -1,20 +1,27 @@
 package ir.jaroo.service
 
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.os.BatteryManager
 import android.os.IBinder
+import android.provider.MediaStore
 import ir.jaroo.data.db.JarooDatabase
 import ir.jaroo.data.db.entity.ScanSession
 import ir.jaroo.data.repo.FileRepository
 import ir.jaroo.data.repo.ScanRepository
 import ir.jaroo.data.repo.SettingsRepository
 import ir.jaroo.di.DatabaseModule
+import ir.jaroo.scan.DataStoreScanProgressStore
 import ir.jaroo.scan.FileEnumerator
 import ir.jaroo.scan.ScanConfig
 import ir.jaroo.scan.ScanCoordinator
+import ir.jaroo.scan.ScanPhase
+import ir.jaroo.scan.ScanProgress
+import ir.jaroo.scan.ScanProgressBus
+import ir.jaroo.scan.ScanProgressStore
 import ir.jaroo.scan.detect.DefaultFileHasherWrapper
 import ir.jaroo.scan.detect.TagConfig
 import ir.jaroo.scan.metadata.AndroidMediaMetadataReader
@@ -29,15 +36,22 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Runs one storage scan as a foreground service with a progress notification
- * and a cancel action.
+ * Runs one storage scan as a foreground service with a percentage notification.
+ *
+ * A low battery pauses the scan instead of cancelling it: the same session is
+ * kept, so starting again continues where it stopped. Only the explicit cancel
+ * action marks the session cancelled.
  */
 class ScanService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val cancelled = AtomicBoolean(false)
+    private val pausedForBattery = AtomicBoolean(false)
     private var job: Job? = null
     private lateinit var db: JarooDatabase
+
+    private var lastSnapshot: ScanProgress? = null
+    private var lastSavedPercent = Int.MIN_VALUE
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -56,13 +70,25 @@ class ScanService : Service() {
 
     private fun startScan() {
         if (job?.isActive == true) return
+        cancelled.set(false)
+        pausedForBattery.set(false)
+        lastSavedPercent = Int.MIN_VALUE
+        lastSnapshot = null
 
         db = DatabaseModule.provideDatabase(this)
         val settings = SettingsRepository(this)
+        val progressStore = DataStoreScanProgressStore(settings)
         ScanNotifications.ensureChannel(this)
         startForeground(
             ScanNotifications.NOTIFICATION_ID,
-            ScanNotifications.progressNotification(this, 0, null, cancelPendingIntent())
+            ScanNotifications.progressNotification(
+                context = this,
+                percent = 0,
+                filesSeen = 0,
+                currentPath = null,
+                paused = false,
+                cancelAction = cancelPendingIntent()
+            )
         )
 
         job = scope.launch {
@@ -88,9 +114,7 @@ class ScanService : Service() {
                     blurThreshold = settings.blurThreshold.first().toDouble()
                 )
 
-                val sessionId = scanRepo.createSession(
-                    ScanSession(startedAt = System.currentTimeMillis())
-                )
+                val sessionId = resumableSessionId(scanRepo)
 
                 val coordinator = ScanCoordinator(
                     enumerator = FileEnumerator(config),
@@ -100,11 +124,17 @@ class ScanService : Service() {
                     scanRepository = scanRepo,
                     metadataReader = AndroidMediaMetadataReader(),
                     hasher = DefaultFileHasherWrapper,
-                    isCancelled = { cancelled.get() || shouldPauseForBattery() }
+                    isCancelled = { cancelled.get() || batteryWantsPause() }
                 )
 
-                val result = coordinator.scan(sessionId) { progress ->
-                    updateNotification(progress.filesSeen, progress.currentPath)
+                val result = coordinator.scan(
+                    sessionId = sessionId,
+                    estimatedTotalFiles = { estimateFileCount() },
+                    onProgress = { snapshot -> publish(snapshot, progressStore) }
+                )
+
+                if (cancelled.get() || pausedForBattery.get()) {
+                    publish(stoppedSnapshot(result), progressStore, force = true)
                 }
 
                 finish(result.filesSeen, result.bytesScanned, null)
@@ -116,23 +146,73 @@ class ScanService : Service() {
         }
     }
 
-    private fun shouldPauseForBattery(): Boolean {
-        val bm = getSystemService(Context.BATTERY_SERVICE) as? BatteryManager ?: return false
-        val level = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-        val charging = bm.isCharging
-        return BatteryGuard.shouldPause(level, charging)
+    private suspend fun resumableSessionId(scanRepo: ScanRepository): Long {
+        val latest = scanRepo.getLatestSession()
+        return if (latest != null && !latest.isCompleted && !latest.isCancelled) {
+            latest.id
+        } else {
+            scanRepo.createSession(ScanSession(startedAt = System.currentTimeMillis()))
+        }
     }
 
-    private fun updateNotification(filesSeen: Int, path: String?) {
-        val manager = getSystemService(android.app.NotificationManager::class.java) ?: return
+    private fun stoppedSnapshot(result: ir.jaroo.scan.ScanResult): ScanProgress {
+        val previous = lastSnapshot
+        return if (previous != null) {
+            previous.copy(paused = true)
+        } else {
+            ScanProgress(
+                filesSeen = result.filesSeen,
+                bytesScanned = result.bytesScanned,
+                phase = ScanPhase.METADATA,
+                paused = true
+            )
+        }
+    }
+
+    private fun publish(progress: ScanProgress, store: ScanProgressStore, force: Boolean = false) {
+        lastSnapshot = progress
+        ScanProgressBus.publish(progress)
+        updateNotification(progress)
+
+        val percent = progress.overallPercent.toInt()
+        if (force || percent != lastSavedPercent) {
+            lastSavedPercent = percent
+            scope.launch { runCatching { store.save(progress) } }
+        }
+    }
+
+    private fun estimateFileCount(): Int = runCatching {
+        val projection = arrayOf(MediaStore.Files.FileColumns._ID)
+        contentResolver
+            .query(MediaStore.Files.getContentUri("external"), projection, null, null, null)
+            ?.use { it.count } ?: 0
+    }.getOrDefault(0)
+
+    private fun batteryWantsPause(): Boolean {
+        val bm = getSystemService(Context.BATTERY_SERVICE) as? BatteryManager ?: return false
+        val level = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        val pause = BatteryGuard.shouldPause(level, bm.isCharging)
+        if (pause) pausedForBattery.set(true)
+        return pause
+    }
+
+    private fun updateNotification(progress: ScanProgress) {
+        val manager = getSystemService(NotificationManager::class.java) ?: return
         manager.notify(
             ScanNotifications.NOTIFICATION_ID,
-            ScanNotifications.progressNotification(this, filesSeen, path, cancelPendingIntent())
+            ScanNotifications.progressNotification(
+                context = this,
+                percent = progress.overallPercent.toInt(),
+                filesSeen = progress.filesSeen,
+                currentPath = progress.currentPath,
+                paused = progress.paused,
+                cancelAction = cancelPendingIntent()
+            )
         )
     }
 
     private fun finish(filesSeen: Int, bytesScanned: Long, error: String?) {
-        val manager = getSystemService(android.app.NotificationManager::class.java)
+        val manager = getSystemService(NotificationManager::class.java)
         manager?.notify(
             ScanNotifications.NOTIFICATION_ID + 1,
             ScanNotifications.finishedNotification(this, filesSeen, bytesScanned)

@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import ir.jaroo.R
+import ir.jaroo.util.toPersianDigits
 
 /** Notification channel and builders for the scan foreground service. */
 object ScanNotifications {
@@ -25,24 +26,32 @@ object ScanNotifications {
         manager.createNotificationChannel(channel)
     }
 
+    /** One line of Persian text with the real percentage; pure so it can be tested. */
+    fun progressText(percent: Int, filesSeen: Int, currentPath: String?): String {
+        val percentText = percent.toString().toPersianDigits()
+        val countText = filesSeen.toString().toPersianDigits()
+        val suffix = currentPath?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+        return if (suffix != null) {
+            "$percentText٪ — $countText فایل — $suffix"
+        } else {
+            "$percentText٪ — $countText فایل"
+        }
+    }
+
     fun progressNotification(
         context: Context,
+        percent: Int,
         filesSeen: Int,
         currentPath: String?,
+        paused: Boolean,
         cancelAction: android.app.PendingIntent?
     ) = NotificationCompat.Builder(context, CHANNEL_ID)
         .setSmallIcon(android.R.drawable.ic_menu_search)
-        .setContentTitle("جارو در حال اسکن است")
-        .setContentText(
-            if (currentPath != null) {
-                "$filesSeen فایل بررسی شد — ${currentPath.substringAfterLast('/')}"
-            } else {
-                "$filesSeen فایل بررسی شد"
-            }
-        )
-        .setOngoing(true)
+        .setContentTitle(if (paused) "اسکن متوقف شد" else "جارو در حال اسکن است")
+        .setContentText(progressText(percent, filesSeen, currentPath))
+        .setOngoing(!paused)
         .setOnlyAlertOnce(true)
-        .setProgress(0, 0, true)
+        .setProgress(100, percent.coerceIn(0, 100), false)
         .apply { cancelAction?.let { addAction(0, "لغو", it) } }
         .build()
 
@@ -50,7 +59,7 @@ object ScanNotifications {
         NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_search)
             .setContentTitle("اسکن جارو پایان یافت")
-            .setContentText("$filesSeen فایل بررسی شد")
+            .setContentText("${filesSeen.toString().toPersianDigits()} فایل بررسی شد")
             .setAutoCancel(true)
             .build()
 }
