@@ -1,82 +1,75 @@
 package ir.jaroo.ui.theme
 
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.Composable
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 
-@Composable
-fun Theme(
-    darkTheme: Boolean = false,
-    content: @Composable () -> Unit
-) {
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
-    )
-}
-
-val LightColorScheme = androidx.compose.material3.lightColorScheme(
-    primary = Color(0xFF2E7D32),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFC8E6C9),
-    onPrimaryContainer = Color(0xFF1B5E20),
-    secondary = Color(0xFF00695C),
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFB2DFDB),
-    onSecondaryContainer = Color(0xFF004D40),
-    tertiary = Color(0xFFE65100),
-    onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFFFE0B2),
-    onTertiaryContainer = Color(0xFFBF360C),
-    error = Color(0xFFC62828),
-    onError = Color.White,
-    errorContainer = Color(0xFFFFCDD2),
-    onErrorContainer = Color(0xFFB71C1C),
-    background = Color(0xFFFAFAFA),
-    onBackground = Color(0xFF1D1D1D),
-    surface = Color.White,
-    onSurface = Color(0xFF1D1D1D),
-    surfaceVariant = Color(0xFFF5F5F5),
-    onSurfaceVariant = Color(0xFF4A4A4A),
-    outline = Color(0xFFBDBDBD),
-    outlineVariant = Color(0xFFE0E0E0),
-    scrim = Color.Black,
-    inverseSurface = Color(0xFF313131),
-    inverseOnSurface = Color(0xFFF5F5F5),
-    inversePrimary = Color(0xFFA5D6A7),
-    surfaceTint = Color(0xFF2E7D32)
+/** Indigo → teal palette: calm, modern, and readable in both themes. */
+val LightColorScheme = lightColorScheme(
+    primary = Color(0xFF4F46E5),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFE0E7FF),
+    onPrimaryContainer = Color(0xFF1E1B4B),
+    secondary = Color(0xFF0D9488),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFCCFBF1),
+    onSecondaryContainer = Color(0xFF134E4A),
+    tertiary = Color(0xFFF59E0B),
+    onTertiary = Color(0xFF3F2A00),
+    tertiaryContainer = Color(0xFFFEF3C7),
+    onTertiaryContainer = Color(0xFF78350F),
+    error = Color(0xFFDC2626),
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFFEE2E2),
+    onErrorContainer = Color(0xFF7F1D1D),
+    background = Color(0xFFF8FAFC),
+    onBackground = Color(0xFF0F172A),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF0F172A),
+    surfaceVariant = Color(0xFFF1F5F9),
+    onSurfaceVariant = Color(0xFF475569),
+    outline = Color(0xFFCBD5E1),
+    outlineVariant = Color(0xFFE2E8F0),
+    scrim = Color(0xFF000000),
+    inverseSurface = Color(0xFF1E293B),
+    inverseOnSurface = Color(0xFFF8FAFC),
+    inversePrimary = Color(0xFFA5B4FC),
+    surfaceTint = Color(0xFF4F46E5)
 )
 
-val DarkColorScheme = androidx.compose.material3.darkColorScheme(
-    primary = Color(0xFFA5D6A7),
-    onPrimary = Color(0xFF1B5E20),
-    primaryContainer = Color(0xFF2E7D32),
-    onPrimaryContainer = Color(0xFFC8E6C9),
-    secondary = Color(0xFF80CBC4),
-    onSecondary = Color(0xFF004D40),
-    secondaryContainer = Color(0xFF00695C),
-    onSecondaryContainer = Color(0xFFB2DFDB),
-    tertiary = Color(0xFFFFB74D),
-    onTertiary = Color(0xFFBF360C),
-    tertiaryContainer = Color(0xFFE65100),
-    onTertiaryContainer = Color(0xFFFFE0B2),
-    error = Color(0xFFEF9A9A),
-    onError = Color(0xFFB71C1C),
-    errorContainer = Color(0xFFC62828),
-    onErrorContainer = Color(0xFFFFCDD2),
-    background = Color(0xFF1D1D1D),
-    onBackground = Color(0xFFFAFAFA),
-    surface = Color(0xFF2C2C2C),
-    onSurface = Color(0xFFFAFAFA),
-    surfaceVariant = Color(0xFF424242),
-    onSurfaceVariant = Color(0xFFBDBDBD),
-    outline = Color(0xFF757575),
-    outlineVariant = Color(0xFF424242),
-    scrim = Color.Black,
-    inverseSurface = Color(0xFFFAFAFA),
-    inverseOnSurface = Color(0xFF313131),
-    inversePrimary = Color(0xFF2E7D32),
-    surfaceTint = Color(0xFFA5D6A7)
+/** Deep navy background with soft indigo/teal accents. */
+val DarkColorScheme = darkColorScheme(
+    primary = Color(0xFFA5B4FC),
+    onPrimary = Color(0xFF1E1B4B),
+    primaryContainer = Color(0xFF3730A3),
+    onPrimaryContainer = Color(0xFFE0E7FF),
+    secondary = Color(0xFF5EEAD4),
+    onSecondary = Color(0xFF042F2E),
+    secondaryContainer = Color(0xFF115E59),
+    onSecondaryContainer = Color(0xFFCCFBF1),
+    tertiary = Color(0xFFFCD34D),
+    onTertiary = Color(0xFF422006),
+    tertiaryContainer = Color(0xFF92400E),
+    onTertiaryContainer = Color(0xFFFEF3C7),
+    error = Color(0xFFFCA5A5),
+    onError = Color(0xFF450A0A),
+    errorContainer = Color(0xFF991B1B),
+    onErrorContainer = Color(0xFFFEE2E2),
+    background = Color(0xFF0B1120),
+    onBackground = Color(0xFFE2E8F0),
+    surface = Color(0xFF111827),
+    onSurface = Color(0xFFE2E8F0),
+    surfaceVariant = Color(0xFF1F2937),
+    onSurfaceVariant = Color(0xFF94A3B8),
+    outline = Color(0xFF475569),
+    outlineVariant = Color(0xFF334155),
+    scrim = Color(0xFF000000),
+    inverseSurface = Color(0xFFE2E8F0),
+    inverseOnSurface = Color(0xFF0B1120),
+    inversePrimary = Color(0xFF4F46E5),
+    surfaceTint = Color(0xFFA5B4FC)
 )
+
+/** Gradient stops used by the storage ring and hero cards. */
+val StorageGradient = listOf(Color(0xFF4F46E5), Color(0xFF0D9488))
+val StorageGradientWarm = listOf(Color(0xFFF59E0B), Color(0xFFEF4444))

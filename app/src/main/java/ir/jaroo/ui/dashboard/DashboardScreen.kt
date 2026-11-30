@@ -1,16 +1,20 @@
 package ir.jaroo.ui.dashboard
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
@@ -21,6 +25,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -28,8 +39,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ir.jaroo.scan.ScanPhase
+import ir.jaroo.ui.theme.StorageGradient
 import ir.jaroo.util.formatBytesPrecise
 import ir.jaroo.util.toPersianDigits
+import kotlin.math.roundToInt
 
 @Composable
 fun DashboardScreen(onNavigateToCategory: (String) -> Unit) {
@@ -42,14 +55,8 @@ fun DashboardScreen(onNavigateToCategory: (String) -> Unit) {
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item {
-            HeaderBlock(state)
-        }
-        item {
-            StorageCard(state, onScan = {
-                vm.startScan()
-            })
-        }
+        item { HeaderBlock(state) }
+        item { StorageCard(state, onScan = { vm.startScan() }) }
         if (state.categories.isEmpty()) {
             item { EmptyState(state.hasCompletedScan) }
         } else {
@@ -64,13 +71,13 @@ fun DashboardScreen(onNavigateToCategory: (String) -> Unit) {
 @Composable
 private fun HeaderBlock(state: DashboardState) {
     Column(
-        modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("جارو", fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        Text("جارو", fontSize = 32.sp, fontWeight = FontWeight.Bold)
         Text(
-            "مشاور حافظهٔ اندروید",
-            fontSize = 14.sp,
+            if (state.hasCompletedScan) "حافظه‌ات را مرتب نگه دار" else "مشاور حافظهٔ اندروید",
+            fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
@@ -78,85 +85,146 @@ private fun HeaderBlock(state: DashboardState) {
 
 @Composable
 private fun StorageCard(state: DashboardState, onScan: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    val shape = MaterialTheme.shapes.large
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Brush.linearGradient(StorageGradient))
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = "فضای آزاد: ${state.freeBytes.formatBytesPrecise()} از ${state.totalBytes.formatBytesPrecise()}",
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Medium,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
+        Column(Modifier.padding(20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StorageRing(
+                    usedFraction = state.usedFractionSafe(),
+                    modifier = Modifier.size(116.dp)
+                )
+                Spacer(Modifier.size(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "فضای آزاد",
+                        color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 12.sp
+                    )
+                    Text(
+                        state.freeBytes.formatBytesPrecise(),
+                        color = Color.White,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "از ${state.totalBytes.formatBytesPrecise()}",
+                        color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 12.sp
+                    )
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        "آزادشده ${state.freedBytes.formatBytesPrecise()} · " +
+                            "در سبد ${state.trashBytes.formatBytesPrecise()}",
+                        color = Color.White.copy(alpha = 0.85f),
+                        fontSize = 11.sp
+                    )
+                }
+            }
+
+            Spacer(Modifier.size(16.dp))
+            ScanBlock(state, onScan)
+        }
+    }
+}
+
+@Composable
+private fun ScanBlock(state: DashboardState, onScan: () -> Unit) {
+    val progress = state.progress
+    val paused = progress?.paused == true
+
+    if (state.scanning || paused) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    "${(progress?.overallPercent?.toInt() ?: 0).toPersianDigits()}٪",
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    if (paused) "متوقف شد" else phaseLabel(progress?.phase),
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = 12.sp
+                )
+            }
             Spacer(Modifier.size(8.dp))
             LinearProgressIndicator(
-                progress = { state.usedFractionSafe() },
-                modifier = Modifier.fillMaxWidth()
+                progress = { ((progress?.overallPercent ?: 0f) / 100f).coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth(),
+                color = Color.White,
+                trackColor = Color.White.copy(alpha = 0.25f)
             )
-            Spacer(Modifier.size(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            val total = progress?.totalFiles ?: 0
+            if (total > 0) {
+                Spacer(Modifier.size(6.dp))
                 Text(
-                    "آزادشده: ${state.freedBytes.formatBytesPrecise()}",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    "در سبد: ${state.trashBytes.formatBytesPrecise()}",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.tertiary
+                    "${(progress?.filesSeen ?: 0).toPersianDigits()} از ${total.toPersianDigits()} فایل" +
+                        etaSuffix(progress?.etaSeconds),
+                    color = Color.White.copy(alpha = 0.8f),
+                    fontSize = 11.sp
                 )
             }
-            Spacer(Modifier.size(12.dp))
-            val progress = state.progress
-            if (state.scanning || progress?.paused == true) {
-                Column(Modifier.fillMaxWidth()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            "${(progress?.overallPercent?.toInt() ?: 0).toPersianDigits()}٪",
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = if (progress?.paused == true) {
-                                "متوقف شد — برای ادامه دوباره اسکن کن"
-                            } else {
-                                phaseLabel(progress?.phase)
-                            },
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Spacer(Modifier.size(8.dp))
-                    LinearProgressIndicator(
-                        progress = { ((progress?.overallPercent ?: 0f) / 100f).coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    val total = progress?.totalFiles ?: 0
-                    if (total > 0) {
-                        Spacer(Modifier.size(6.dp))
-                        Text(
-                            "${(progress?.filesSeen ?: 0).toPersianDigits()} از ${total.toPersianDigits()} فایل" +
-                                etaSuffix(progress?.etaSeconds),
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-            if (!state.scanning) {
-                Spacer(Modifier.size(8.dp))
-                Button(onClick = onScan, modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        if (progress?.paused == true) "ادامهٔ اسکن" else "شروع اسکن",
-                        fontSize = 16.sp
-                    )
-                }
-            }
+        }
+    } else {
+        Button(
+            onClick = onScan,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color.White,
+                contentColor = MaterialTheme.colorScheme.primary
+            )
+        ) {
+            Text("شروع اسکن", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+@Composable
+private fun StorageRing(usedFraction: Float, modifier: Modifier = Modifier) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val stroke = size.minDimension * 0.10f
+            val inset = stroke / 2f
+            val arcSize = Size(size.width - stroke, size.height - stroke)
+            val topLeft = Offset(inset, inset)
+
+            drawArc(
+                color = Color.White.copy(alpha = 0.22f),
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = stroke, cap = StrokeCap.Round)
+            )
+            drawArc(
+                brush = Brush.sweepGradient(
+                    listOf(Color.White, Color(0xFFC7D2FE), Color(0xFF99F6E4), Color.White)
+                ),
+                startAngle = -90f,
+                sweepAngle = 360f * usedFraction.coerceIn(0f, 1f),
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = stroke, cap = StrokeCap.Round)
+            )
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                "${(usedFraction * 100).roundToInt().toPersianDigits()}٪",
+                color = Color.White,
+                fontSize = 25.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text("پرشده", color = Color.White.copy(alpha = 0.75f), fontSize = 10.sp)
         }
     }
 }
@@ -168,10 +236,10 @@ private fun DashboardState.usedFractionSafe(): Float {
 
 private fun phaseLabel(phase: ScanPhase?): String = when (phase) {
     ScanPhase.COUNTING -> "شمارش فایل‌ها…"
-    ScanPhase.METADATA -> "خواندن اطلاعات فایل‌ها…"
+    ScanPhase.METADATA -> "خواندن اطلاعات…"
     ScanPhase.HASHING -> "محاسبهٔ اثر انگشت…"
     ScanPhase.DUPLICATES -> "یافتن تکراری‌ها…"
-    ScanPhase.TAGGING -> "دسته‌بندی فایل‌ها…"
+    ScanPhase.TAGGING -> "دسته‌بندی…"
     ScanPhase.FINISHING -> "پایان اسکن…"
     null -> "در حال اسکن…"
 }
@@ -187,11 +255,13 @@ private fun etaSuffix(etaSeconds: Long?): String {
 
 @Composable
 private fun EmptyState(hasCompletedScan: Boolean) {
-    Card(modifier = Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(1.dp)) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
-                if (hasCompletedScan) "چیز قابل حذفی پیدا نشد"
-                else "هنوز اسکنی انجام نشده",
+                if (hasCompletedScan) "چیز قابل حذفی پیدا نشد" else "هنوز اسکنی انجام نشده",
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Medium
             )
