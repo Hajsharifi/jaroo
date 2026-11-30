@@ -6,23 +6,26 @@ import ir.jaroo.data.db.entity.ScannedFile
 import ir.jaroo.data.repo.FileRepository
 import ir.jaroo.data.repo.ScanRepository
 import ir.jaroo.scan.detect.DefaultFileHasherWrapper
-import ir.jaroo.scan.detect.DetectedDuplicateGroup
 import ir.jaroo.scan.detect.ExactDuplicateDetector
 import ir.jaroo.scan.detect.FileCategory
 import ir.jaroo.scan.detect.FileHasherWrapper
 import ir.jaroo.scan.detect.HeuristicTaggers
-import ir.jaroo.scan.detect.PerceptualHash
 import ir.jaroo.scan.detect.TagConfig
 import ir.jaroo.scan.metadata.FileMeta
 import ir.jaroo.scan.metadata.MediaMetadataReader
 import java.io.File
 
 /**
- * Orchestrates a full scan: enumerate, enrich, hash, tag, and persist.
+ * Orchestrates a full scan: count, enrich, hash, deduplicate, tag, persist.
  *
- * Results are written incrementally, so cancelling keeps everything found so
- * far. Re-running with the same session reuses hashes for files whose
- * path+size+mtime did not change.
+ * The scan is split into phases with fixed weights so the UI can show an honest
+ * percentage instead of a raw file counter. Results are written incrementally,
+ * so cancelling keeps everything found so far. Re-running with the same session
+ * reuses hashes for files whose path+size+mtime did not change.
+ *
+ * Cancellation is only polled from the metadata phase onward: the counting pass
+ * is short, bounded, and has to walk the tree once to learn the total, so
+ * interrupting it would leave the percentage without a denominator.
  */
 class ScanCoordinator(
     private val enumerator: FileEnumerator,
@@ -39,22 +42,26 @@ class ScanCoordinator(
 
     suspend fun scan(
         sessionId: Long,
+        estimatedTotalFiles: () -> Int = { 0 },
         onProgress: (ScanProgress) -> Unit = {}
     ): ScanResult {
-        val startedAt = clock()
         seedCategories()
         val existing = fileRepository
             .getAllFilesBySession(sessionId)
             .associateBy { it.path }
 
-        var filesSeen = 0
-        var bytesScanned = 0L
         var errors = 0
         var cancelled = false
 
-        val enriched = mutableListOf<EnrichedFile>()
-        val seenPaths = mutableSetOf<String>()
+        val estimate = runCatching { estimatedTotalFiles() }.getOrDefault(0).coerceAtLeast(0)
+        val totalFiles = countFiles(estimate, onProgress)
 
+        val collected = mutableListOf<EnrichedFile>()
+        val seenPaths = mutableSetOf<String>()
+        var filesSeen = 0
+        var bytesScanned = 0L
+
+        val metadataStartedAt = clock()
         for (raw in enumerator.enumerate()) {
             if (isCancelled()) {
                 cancelled = true
@@ -62,48 +69,64 @@ class ScanCoordinator(
             }
 
             seenPaths += raw.path
-            try {
-                val stored = existing[raw.path]
-                val unchanged = stored != null &&
-                    stored.sizeBytes == raw.sizeBytes &&
-                    stored.lastModifiedEpochMs == raw.lastModifiedEpochMs
+            val stored = existing[raw.path]
+            val unchanged = stored != null &&
+                stored.sizeBytes == raw.sizeBytes &&
+                stored.lastModifiedEpochMs == raw.lastModifiedEpochMs
 
-                val meta = if (unchanged) stored?.toFileMeta() else readMetadata(raw)
-
-                val hashFull: String
-                val hashPrefix: String
-                if (unchanged && stored?.hashFull != null && stored.hashPrefix != null) {
-                    hashFull = stored.hashFull
-                    hashPrefix = stored.hashPrefix
-                } else {
-                    val file = File(raw.path)
-                    hashPrefix = hasher.partialHash(file)
-                    hashFull = hasher.fullHash(file)
-                }
-
-                enriched += EnrichedFile(
-                    raw = raw,
-                    meta = meta,
-                    hashFull = hashFull,
-                    hashPrefix = hashPrefix,
-                    id = stored?.id
-                )
+            val meta = try {
+                if (unchanged) stored?.toFileMeta() else readMetadata(raw)
             } catch (t: Throwable) {
                 errors++
+                null
             }
+
+            collected += EnrichedFile(
+                raw = raw,
+                meta = meta,
+                id = stored?.id,
+                unchanged = unchanged
+            )
 
             filesSeen++
             bytesScanned += raw.sizeBytes
-            if (progressEvery > 0 && filesSeen % progressEvery == 0) {
-                onProgress(ScanProgress(filesSeen, bytesScanned, raw.path))
+            if (shouldReport(filesSeen)) {
+                val rate = ScanProgressCalculator.rate(filesSeen, clock() - metadataStartedAt)
+                onProgress(
+                    ScanProgressCalculator.at(
+                        phase = ScanPhase.METADATA,
+                        fraction = fractionOf(filesSeen, totalFiles),
+                        filesSeen = filesSeen,
+                        totalFiles = totalFiles,
+                        bytesScanned = bytesScanned,
+                        currentPath = raw.path,
+                        etaSeconds = ScanProgressCalculator.etaSeconds(totalFiles - filesSeen, rate)
+                    )
+                )
             }
         }
 
-        // Persist files and detect duplicates (duplicates only over what we saw).
+        val hashed = hashCollected(
+            collected = collected,
+            existing = existing,
+            totalFiles = totalFiles,
+            filesSeen = filesSeen,
+            bytesScanned = bytesScanned,
+            onError = { errors++ },
+            onProgress = { snapshot -> onProgress(snapshot) }
+        )
+
+        onProgress(
+            ScanProgressCalculator.at(
+                ScanPhase.DUPLICATES, 0f, filesSeen, totalFiles, bytesScanned, null
+            )
+        )
+
+        val hashable = hashed.filter { it.hashFull != null && it.hashPrefix != null }
         val duplicates = try {
             ExactDuplicateDetector(hasher).findWithHashes(
-                files = enriched.map { it.raw },
-                fullHashes = enriched.associate { it.raw.path to it.hashFull },
+                files = hashable.map { it.raw },
+                fullHashes = hashable.associate { it.raw.path to it.hashFull!! },
                 minSizeBytes = config.minFileSizeBytes
             )
         } catch (t: Throwable) {
@@ -113,51 +136,35 @@ class ScanCoordinator(
 
         val duplicatePaths = duplicates.flatMap { it.files }.map { it.path }.toSet()
 
-        for (item in enriched) {
-            val stored = existing[item.raw.path]
-            val tags = HeuristicTaggers.tagsFor(
-                file = item.raw,
-                meta = item.meta,
-                nowMs = clock(),
-                config = tagConfig,
-                installedPackages = emptySet()
-            ).toMutableSet()
-
-            if (item.raw.path in duplicatePaths) {
-                tags += FileCategory.DUPLICATE_EXACT
-            }
-
-            val entity = ScannedFile(
-                id = stored?.id ?: 0,
-                path = item.raw.path,
-                name = item.raw.name,
-                sizeBytes = item.raw.sizeBytes,
-                lastModifiedEpochMs = item.raw.lastModifiedEpochMs,
-                mimeType = item.meta?.mimeType,
-                width = item.meta?.width,
-                height = item.meta?.height,
-                durationMs = item.meta?.durationMs,
-                hashPrefix = item.hashPrefix,
-                hashFull = item.hashFull,
-                scanSessionId = sessionId
+        onProgress(
+            ScanProgressCalculator.at(
+                ScanPhase.DUPLICATES, 1f, filesSeen, totalFiles, bytesScanned, null
             )
+        )
 
-            val fileId = if (stored == null) {
-                fileRepository.insertFile(entity)
-            } else {
-                fileRepository.updateFile(entity)
-                stored.id
+        val tagStartedAt = clock()
+        hashed.forEachIndexed { index, item ->
+            persist(item, item.raw.path in duplicatePaths, sessionId)
+            val done = index + 1
+            if (shouldReport(done)) {
+                val rate = ScanProgressCalculator.rate(done, clock() - tagStartedAt)
+                onProgress(
+                    ScanProgressCalculator.at(
+                        phase = ScanPhase.TAGGING,
+                        fraction = fractionOf(done, hashed.size),
+                        filesSeen = filesSeen,
+                        totalFiles = totalFiles,
+                        bytesScanned = bytesScanned,
+                        currentPath = item.raw.path,
+                        etaSeconds = ScanProgressCalculator.etaSeconds(hashed.size - done, rate)
+                    )
+                )
             }
-
-            fileRepository.setTagRefs(fileId, tags.map { it.name }.toSet())
         }
 
         // Mark files that no longer exist on disk.
-        for ((path, stored) in existing) {
-            if (path !in seenPaths) {
-                fileRepository.markFileDeleted(stored.id, clock())
-            }
-        }
+        val missingIds = existing.filterKeys { it !in seenPaths }.values.map { it.id }
+        missingIds.forEach { fileRepository.markFileDeleted(it, clock()) }
 
         // Replace duplicate groups for this session.
         scanRepository.deleteDuplicateGroupsBySession(sessionId)
@@ -175,8 +182,6 @@ class ScanCoordinator(
         }
         if (groups.isNotEmpty()) scanRepository.insertDuplicateGroups(groups)
 
-        onProgress(ScanProgress(filesSeen, bytesScanned, null))
-
         val completed = !cancelled
         scanRepository.updateSessionProgress(
             id = sessionId,
@@ -188,6 +193,12 @@ class ScanCoordinator(
             error = null
         )
 
+        onProgress(
+            ScanProgressCalculator.at(
+                ScanPhase.FINISHING, 1f, filesSeen, totalFiles, bytesScanned, null
+            )
+        )
+
         return ScanResult(
             completed = completed,
             cancelled = cancelled,
@@ -196,6 +207,123 @@ class ScanCoordinator(
             errors = errors
         )
     }
+
+    /** First pass: learn the exact number of candidate files. */
+    private fun countFiles(estimate: Int, onProgress: (ScanProgress) -> Unit): Int {
+        var counted = 0
+        for (_raw in enumerator.enumerate()) {
+            counted++
+            if (counted % COUNT_PROGRESS_EVERY == 0) {
+                onProgress(
+                    ScanProgressCalculator.at(
+                        phase = ScanPhase.COUNTING,
+                        fraction = if (estimate > 0) counted.toFloat() / estimate else 0f,
+                        filesSeen = counted,
+                        totalFiles = 0,
+                        bytesScanned = 0L,
+                        currentPath = null
+                    )
+                )
+            }
+        }
+        onProgress(
+            ScanProgressCalculator.at(ScanPhase.COUNTING, 1f, counted, counted, 0L, null)
+        )
+        return counted
+    }
+
+    /**
+     * Second pass: hash the collected files, reusing stored hashes for unchanged
+     * files. A file that cannot be read is kept but carries no hashes, so it is
+     * excluded from duplicate detection instead of aborting the scan.
+     */
+    private suspend fun hashCollected(
+        collected: List<EnrichedFile>,
+        existing: Map<String, ScannedFile>,
+        totalFiles: Int,
+        filesSeen: Int,
+        bytesScanned: Long,
+        onError: () -> Unit,
+        onProgress: (ScanProgress) -> Unit
+    ): List<EnrichedFile> {
+        val bytesTotal = collected.sumOf { it.raw.sizeBytes }
+        var bytesDone = 0L
+
+        return collected.mapIndexed { index, item ->
+            val stored = existing[item.raw.path]
+            val reused = item.unchanged && stored?.hashFull != null && stored.hashPrefix != null
+            val result = if (reused) {
+                item.copy(hashFull = stored?.hashFull, hashPrefix = stored?.hashPrefix)
+            } else {
+                try {
+                    val file = File(item.raw.path)
+                    item.copy(
+                        hashPrefix = hasher.partialHash(file),
+                        hashFull = hasher.fullHash(file)
+                    )
+                } catch (t: Throwable) {
+                    onError()
+                    item
+                }
+            }
+
+            bytesDone += item.raw.sizeBytes
+            if (shouldReport(index + 1)) {
+                onProgress(
+                    ScanProgressCalculator.at(
+                        phase = ScanPhase.HASHING,
+                        fraction = if (bytesTotal > 0) bytesDone.toFloat() / bytesTotal else 0f,
+                        filesSeen = filesSeen,
+                        totalFiles = totalFiles,
+                        bytesScanned = bytesScanned,
+                        currentPath = item.raw.path
+                    )
+                )
+            }
+            result
+        }
+    }
+
+    private suspend fun persist(item: EnrichedFile, isDuplicate: Boolean, sessionId: Long) {
+        val tags = HeuristicTaggers.tagsFor(
+            file = item.raw,
+            meta = item.meta,
+            nowMs = clock(),
+            config = tagConfig,
+            installedPackages = emptySet()
+        ).toMutableSet()
+
+        if (isDuplicate) tags += FileCategory.DUPLICATE_EXACT
+
+        val entity = ScannedFile(
+            id = item.id ?: 0,
+            path = item.raw.path,
+            name = item.raw.name,
+            sizeBytes = item.raw.sizeBytes,
+            lastModifiedEpochMs = item.raw.lastModifiedEpochMs,
+            mimeType = item.meta?.mimeType,
+            width = item.meta?.width,
+            height = item.meta?.height,
+            durationMs = item.meta?.durationMs,
+            hashPrefix = item.hashPrefix,
+            hashFull = item.hashFull,
+            scanSessionId = sessionId
+        )
+
+        val fileId = if (item.id == null) {
+            fileRepository.insertFile(entity)
+        } else {
+            fileRepository.updateFile(entity)
+            item.id
+        }
+
+        fileRepository.setTagRefs(fileId, tags.map { it.name }.toSet())
+    }
+
+    private fun shouldReport(done: Int): Boolean = progressEvery <= 0 || done % progressEvery == 0
+
+    private fun fractionOf(done: Int, total: Int): Float =
+        if (total > 0) done.toFloat() / total else 0f
 
     private suspend fun seedCategories() {
         val tags = FileCategory.values().map { category ->
@@ -243,12 +371,15 @@ class ScanCoordinator(
     private data class EnrichedFile(
         val raw: RawFile,
         val meta: FileMeta?,
-        val hashFull: String,
-        val hashPrefix: String,
-        val id: Long?
+        val id: Long?,
+        val unchanged: Boolean,
+        val hashFull: String? = null,
+        val hashPrefix: String? = null
     )
 
     companion object {
+        private const val COUNT_PROGRESS_EVERY = 250
+
         private val MEDIA_EXTENSIONS = setOf(
             "jpg", "jpeg", "png", "webp", "heic", "gif",
             "mp4", "mkv", "avi", "mov", "webm", "3gp", "m4v",

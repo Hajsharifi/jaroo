@@ -171,4 +171,71 @@ class ScanCoordinatorTest {
         val remaining = fileRepo.getAllFilesBySession(sessionId)
         assertEquals(1, remaining.size)
     }
+
+    @Test
+    fun countingEstablishesTotalAndEndsAtHundred() = runBlocking {
+        repeat(5) { write("DCIM/f$it.jpg", seed = it + 1) }
+        val seen = mutableListOf<ScanProgress>()
+
+        val result = coordinator().scan(sessionId, onProgress = { seen += it })
+
+        assertTrue(result.completed)
+        assertEquals(5, result.filesSeen)
+        assertEquals(5, seen.last().totalFiles)
+        assertEquals(100f, seen.last().overallPercent, 0.01f)
+        assertTrue(seen.any { it.phase == ScanPhase.COUNTING })
+        assertTrue(seen.any { it.phase == ScanPhase.METADATA })
+        assertTrue(seen.any { it.phase == ScanPhase.HASHING })
+        assertTrue(seen.any { it.phase == ScanPhase.TAGGING })
+
+        var previous = -1f
+        seen.forEach { progress ->
+            assertTrue(
+                "percentage went backwards at ${progress.phase}: ${progress.overallPercent} after $previous",
+                progress.overallPercent >= previous - 0.001f
+            )
+            previous = progress.overallPercent
+        }
+    }
+
+    @Test
+    fun countingUsesEstimateSoTheBarMovesBeforeTotalIsKnown() = runBlocking {
+        repeat(300) { write("Pictures/p$it.jpg", size = 2048, seed = it + 1) }
+        val counting = mutableListOf<ScanProgress>()
+
+        coordinator().scan(
+            sessionId,
+            estimatedTotalFiles = { 1000 },
+            onProgress = { if (it.phase == ScanPhase.COUNTING) counting += it }
+        )
+
+        assertTrue("expected counting progress", counting.isNotEmpty())
+        assertTrue(
+            "expected an intermediate counting percentage below the 5% ceiling",
+            counting.any { it.overallPercent > 0f && it.overallPercent < 5f }
+        )
+    }
+
+    @Test
+    fun hashingFailureDoesNotAbortTheScan() = runBlocking {
+        val a = write("DCIM/a.jpg", seed = 1)
+        write("DCIM/b.jpg", seed = 2)
+
+        val flaky = object : FileHasherWrapper {
+            private val delegate = DefaultFileHasherWrapper
+            override fun partialHash(file: File): String {
+                if (file.name == "a.jpg") error("simulated read failure")
+                return delegate.partialHash(file)
+            }
+            override fun fullHash(file: File): String = delegate.fullHash(file)
+        }
+
+        val result = coordinator(hasher = flaky).scan(sessionId)
+
+        assertTrue(result.completed)
+        assertEquals(2, result.filesSeen)
+        assertEquals(1, result.errors)
+        assertTrue(a.exists())
+        assertEquals(2, fileRepo.getAllFilesBySession(sessionId).size)
+    }
 }
