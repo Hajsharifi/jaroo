@@ -1,0 +1,56 @@
+package ir.jaroo.data.repo
+
+import ir.jaroo.data.db.JarooDatabase
+import ir.jaroo.data.db.entity.ScanSession
+import ir.jaroo.data.db.entity.DuplicateGroup
+import kotlinx.coroutines.flow.Flow
+
+class ScanRepository constructor(
+    private val database: JarooDatabase
+) {
+    private val sessionDao = database.scanSessionDao()
+    private val duplicateGroupDao = database.duplicateGroupDao()
+
+    suspend fun createSession(session: ScanSession): Long = sessionDao.insert(session)
+
+    suspend fun updateSession(session: ScanSession) = sessionDao.update(session)
+
+    suspend fun updateSessionProgress(
+        id: Long,
+        completedAt: Long?,
+        filesSeen: Int,
+        bytesScanned: Long,
+        completed: Boolean,
+        cancelled: Boolean,
+        error: String?
+    ) = sessionDao.updateProgress(id, completedAt, filesSeen, bytesScanned, completed, cancelled, error)
+
+    fun getAllSessions(): Flow<List<ScanSession>> = sessionDao.getAll()
+
+    suspend fun getLatestSession(): ScanSession? = sessionDao.latest()
+
+    suspend fun getSessionById(id: Long): ScanSession? = sessionDao.getById(id)
+
+    suspend fun getInProgressSession(): ScanSession? = sessionDao.getInProgress()
+
+    suspend fun deleteSession(id: Long) = sessionDao.delete(id)
+
+    suspend fun deleteOldSessions(cutoff: Long) = sessionDao.deleteOlderThan(cutoff)
+
+    // Duplicate groups
+    suspend fun insertDuplicateGroups(groups: List<DuplicateGroup>) = duplicateGroupDao.insertAll(groups)
+
+    fun getDuplicateGroupsBySession(sessionId: Long): Flow<List<DuplicateGroup>> =
+        duplicateGroupDao.getBySession(sessionId)
+
+    suspend fun getDuplicateGroupsBySessionSync(sessionId: Long): List<DuplicateGroup> =
+        duplicateGroupDao.getBySessionSync(sessionId)
+
+    suspend fun getDuplicateGroupById(id: Long): DuplicateGroup? = duplicateGroupDao.getById(id)
+
+    suspend fun countDuplicateGroupsBySession(sessionId: Long): Int = duplicateGroupDao.countBySession(sessionId)
+
+    suspend fun sumDuplicateSizeBySession(sessionId: Long): Long = duplicateGroupDao.sumSizeBySession(sessionId) ?: 0
+
+    suspend fun deleteDuplicateGroupsBySession(sessionId: Long) = duplicateGroupDao.deleteBySession(sessionId)
+}

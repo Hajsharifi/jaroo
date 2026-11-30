@@ -1,0 +1,65 @@
+package ir.jaroo.data.db
+
+import android.content.Context
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.TypeConverters
+import ir.jaroo.data.db.dao.ChatDao
+import ir.jaroo.data.db.dao.DuplicateGroupDao
+import ir.jaroo.data.db.dao.ExplanationDao
+import ir.jaroo.data.db.dao.FileDao
+import ir.jaroo.data.db.dao.ScanSessionDao
+import ir.jaroo.data.db.dao.TagDao
+import ir.jaroo.data.db.dao.TrashDao
+import ir.jaroo.data.db.entity.ChatMessage
+import ir.jaroo.data.db.entity.DuplicateGroup
+import ir.jaroo.data.db.entity.Explanation
+import ir.jaroo.data.db.entity.FileTag
+import ir.jaroo.data.db.entity.FileTagCrossRef
+import ir.jaroo.data.db.entity.ScannedFile
+import ir.jaroo.data.db.entity.ScanSession
+import ir.jaroo.data.db.entity.TrashEntry
+
+@Database(
+    entities = [
+        ScannedFile::class,
+        FileTag::class,
+        FileTagCrossRef::class,
+        DuplicateGroup::class,
+        ScanSession::class,
+        TrashEntry::class,
+        ChatMessage::class,
+        Explanation::class
+    ],
+    version = 1,
+    exportSchema = false
+)
+@TypeConverters(Converters::class)
+abstract class JarooDatabase : RoomDatabase() {
+    abstract fun fileDao(): FileDao
+    abstract fun tagDao(): TagDao
+    abstract fun duplicateGroupDao(): DuplicateGroupDao
+    abstract fun scanSessionDao(): ScanSessionDao
+    abstract fun trashDao(): TrashDao
+    abstract fun chatDao(): ChatDao
+    abstract fun explanationDao(): ExplanationDao
+
+    companion object {
+        @Volatile private var INSTANCE: JarooDatabase? = null
+
+        fun getInstance(context: Context): JarooDatabase {
+            return INSTANCE ?: synchronized(this) {
+                val instance = Room.databaseBuilder(
+                    context.applicationContext,
+                    JarooDatabase::class.java,
+                    "jaroo.db"
+                )
+                    .fallbackToDestructiveMigration()
+                    .build()
+                INSTANCE = instance
+                instance
+            }
+        }
+    }
+}
