@@ -40,6 +40,10 @@ class MainActivity : ComponentActivity() {
         // Result handled by hasAllFilesAccess check in UI
     }
 
+    private val requestNotifications = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* scan still works without notifications permission */ }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
@@ -52,6 +56,14 @@ class MainActivity : ComponentActivity() {
                     val shouldRequest = remember { mutableStateOf(false) }
 
                     androidx.compose.runtime.LaunchedEffect(Unit) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            ContextCompat.checkSelfPermission(
+                                this@MainActivity,
+                                android.Manifest.permission.POST_NOTIFICATIONS
+                            ) != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            requestNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                        }
                         val access = this@MainActivity.hasAllFilesAccess()
                         hasAccess.value = access
                         shouldRequest.value = !access && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R

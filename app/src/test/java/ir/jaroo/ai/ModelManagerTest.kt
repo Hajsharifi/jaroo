@@ -1,0 +1,104 @@
+package ir.jaroo.ai
+
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.security.MessageDigest
+
+class ModelManagerTest {
+
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private lateinit var server: MockWebServer
+    private lateinit var modelsDir: java.io.File
+
+    @Before
+    fun setup() {
+        server = MockWebServer()
+        server.start()
+        modelsDir = java.io.File(tmp.root, "models")
+    }
+
+    @After
+    fun tearDown() {
+        server.shutdown()
+    }
+
+    private fun sha256(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it) }
+
+    private fun info(payload: ByteArray) = ModelInfo(
+        id = "test-model",
+        displayName = "Test",
+        url = server.url("/model.gguf").toString(),
+        sha256 = sha256(payload),
+        sizeBytes = payload.size.toLong()
+    )
+
+    @Test
+    fun successfulDownloadVerifiesChecksum() = runBlocking {
+        val payload = ByteArray(1024 * 1024) { (it % 251).toByte() }
+        server.enqueue(MockResponse().setBody(okio.Buffer().write(payload)))
+
+        val states = ModelManager(modelsDir).download(info(payload)).toList()
+
+        val completed = states.filterIsInstance<DownloadState.Completed>().single()
+        assertTrue(completed.file.isFile)
+        assertEquals(payload.size.toLong(), completed.file.length())
+        assertTrue(states.any { it is DownloadState.Progress })
+    }
+
+    @Test
+    fun checksumMismatchDeletesFile() = runBlocking {
+        val payload = ByteArray(2048) { 1 }
+        server.enqueue(MockResponse().setBody(okio.Buffer().write(payload)))
+
+        val badInfo = info(payload).copy(sha256 = "00".repeat(32))
+        val states = ModelManager(modelsDir).download(badInfo).toList()
+
+        assertTrue(states.last() is DownloadState.Failed)
+        assertFalse(modelsDir.exists() && (modelsDir.listFiles()?.isNotEmpty() ?: false))
+    }
+
+    @Test
+    fun disabledModelIsRejected() = runBlocking {
+        val states = ModelManager(modelsDir).download(ModelCatalog.default).toList()
+        assertTrue(states.single() is DownloadState.Failed)
+    }
+
+    @Test
+    fun noWifiIsRejected() = runBlocking {
+        val payload = ByteArray(8) { 1 }
+        val states = ModelManager(modelsDir, wifiAvailable = { false })
+            .download(info(payload)).toList()
+        assertTrue(states.single() is DownloadState.Failed)
+    }
+
+    @Test
+    fun httpErrorIsReported() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(500))
+        val payload = ByteArray(8) { 1 }
+        val states = ModelManager(modelsDir).download(info(payload)).toList()
+        assertTrue(states.last() is DownloadState.Failed)
+    }
+
+    @Test
+    fun importStreamStoresModel() {
+        val payload = ByteArray(1024) { 5 }
+        val file = ModelManager(modelsDir)
+            .importStream("manual-model", payload.inputStream())
+
+        assertTrue(file.isFile)
+        assertEquals(1024L, file.length())
+        assertTrue(ModelManager(modelsDir).isInstalled("manual-model"))
+    }
+}

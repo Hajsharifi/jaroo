@@ -1,0 +1,153 @@
+package ir.jaroo.ui.settings
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import ir.jaroo.ai.ModelCatalog
+import ir.jaroo.ai.ModelManager
+import ir.jaroo.data.db.JarooDatabase
+import ir.jaroo.data.repo.FileRepository
+import ir.jaroo.data.repo.ScanRepository
+import ir.jaroo.data.repo.SettingsRepository
+import ir.jaroo.data.repo.TrashRepository
+import ir.jaroo.di.DatabaseModule
+import ir.jaroo.scan.TagRefilter
+import ir.jaroo.scan.detect.TagConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+data class SettingsUiState(
+    val minDuplicateKb: Int = 256,
+    val screenshotDays: Int = 30,
+    val downloadDays: Int = 90,
+    val largeFileMb: Int = 100,
+    val blurPreset: Int = 100,
+    val includeHidden: Boolean = false,
+    val activeModelId: String = "",
+    val modelInstalled: Boolean = false,
+    val message: String? = null,
+    val busy: Boolean = false
+)
+
+class SettingsViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val db: JarooDatabase by lazy { DatabaseModule.provideDatabase(application) }
+    private val settings by lazy { SettingsRepository(application) }
+    private val fileRepo by lazy { FileRepository(db) }
+    private val scanRepo by lazy { ScanRepository(db) }
+    private val refilter by lazy { TagRefilter(fileRepo, scanRepo) }
+
+    private val modelManager by lazy {
+        ModelManager(File(application.filesDir, "models"))
+    }
+
+    private val _state = MutableStateFlow(SettingsUiState())
+    val state: StateFlow<SettingsUiState> = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            val minKb = (settings.minFileSize.first() / 1024).toInt()
+            val shot = settings.screenshotMaxAgeDays.first()
+            val down = settings.downloadMaxAgeDays.first()
+            val largeMb = (settings.largeFileThreshold.first() / (1024 * 1024)).toInt()
+            val blur = settings.blurThreshold.first().toInt()
+            val hidden = settings.includeHiddenFiles.first()
+            val modelId = settings.activeModelId.first()
+
+            _state.value = SettingsUiState(
+                minDuplicateKb = minKb,
+                screenshotDays = shot,
+                downloadDays = down,
+                largeFileMb = largeMb,
+                blurPreset = blur,
+                includeHidden = hidden,
+                activeModelId = modelId,
+                modelInstalled = modelId.isNotBlank() && modelManager.isInstalled(modelId)
+            )
+        }
+    }
+
+    fun setMinDuplicateKb(value: Int) = update { it.copy(minDuplicateKb = value) }
+    fun setScreenshotDays(value: Int) = update { it.copy(screenshotDays = value) }
+    fun setDownloadDays(value: Int) = update { it.copy(downloadDays = value) }
+    fun setLargeFileMb(value: Int) = update { it.copy(largeFileMb = value) }
+    fun setBlurPreset(value: Int) = update { it.copy(blurPreset = value) }
+    fun setIncludeHidden(value: Boolean) = update { it.copy(includeHidden = value) }
+
+    private fun update(transform: (SettingsUiState) -> SettingsUiState) {
+        val next = transform(_state.value)
+        _state.value = next
+        viewModelScope.launch {
+            settings.setMinFileSize(next.minDuplicateKb.toLong() * 1024)
+            settings.setScreenshotMaxAgeDays(next.screenshotDays)
+            settings.setDownloadMaxAgeDays(next.downloadDays)
+            settings.setLargeFileThreshold(next.largeFileMb.toLong() * 1024 * 1024)
+            settings.setBlurThreshold(next.blurPreset.toFloat())
+            settings.setIncludeHiddenFiles(next.includeHidden)
+
+            val session = withContext(Dispatchers.IO) { scanRepo.getLatestSession() }
+            if (session != null) {
+                withContext(Dispatchers.IO) {
+                    refilter.refilter(
+                        session.id,
+                        TagConfig(
+                            screenshotMaxAgeDays = next.screenshotDays,
+                            downloadMaxAgeDays = next.downloadDays,
+                            largeFileBytes = next.largeFileMb.toLong() * 1024 * 1024,
+                            blurThreshold = next.blurPreset.toDouble()
+                        )
+                    )
+                }
+                _state.value = _state.value.copy(message = "آستانه‌ها ذخیره و روی نتیجهٔ اسکن اعمال شد")
+            }
+        }
+    }
+
+    fun importModel(uri: Uri) {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(busy = true, message = null)
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    val input = getApplication<Application>().contentResolver.openInputStream(uri)
+                        ?: return@withContext "خواندن فایل ممکن نشد"
+                    modelManager.importStream("side-loaded", input)
+                    "مدل نصب شد"
+                } catch (t: Throwable) {
+                    "نصب مدل ناموفق: ${t.message}"
+                }
+            }
+            if (result == "مدل نصب شد") {
+                settings.setActiveModelId("side-loaded")
+                _state.value = _state.value.copy(
+                    busy = false,
+                    message = result,
+                    activeModelId = "side-loaded",
+                    modelInstalled = true
+                )
+            } else {
+                _state.value = _state.value.copy(busy = false, message = result)
+            }
+        }
+    }
+
+    fun downloadDefaultModel() {
+        _state.value = _state.value.copy(
+            message = "دانلود مدل در این نسخه فعال نیست؛ فایل GGUF را دستی نصب کن. " +
+                "اجرای مدل هم در این نسخه فعال نیست و پاسخ‌ها از دادهٔ اسکن ساخته می‌شوند."
+        )
+    }
+
+    fun catalogSummary(): String =
+        ModelCatalog.default.displayName + " · " + "دانلود غیرفعال (بدون checksum تأییدشده)"
+
+    fun clearMessage() {
+        _state.value = _state.value.copy(message = null)
+    }
+}

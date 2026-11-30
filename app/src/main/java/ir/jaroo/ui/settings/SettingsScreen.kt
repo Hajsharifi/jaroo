@@ -1,5 +1,7 @@
 package ir.jaroo.ui.settings
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,164 +9,200 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Divider
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import ir.jaroo.util.toPersianDigits
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen() {
-    Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text(text = "تنظیمات", fontSize = 18.sp, fontWeight = FontWeight.Medium) },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow),
-            navigationIcon = { 
-                androidx.compose.material3.IconButton(onClick = { /* TODO: navigate back */ }) { 
-                    Text(text = "←", fontSize = 24.sp, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface) 
-                } 
+    val vm: SettingsViewModel = viewModel()
+    val state by vm.state.collectAsStateWithLifecycle()
+
+    val picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> uri?.let(vm::importModel) }
+
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("تنظیمات", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+
+        SettingsSection("آستانه‌های اسکن") {
+            CycleRow(
+                title = "حداقل اندازهٔ فایل تکراری",
+                value = "${state.minDuplicateKb.toPersianDigits()} کیلوبایت",
+                options = listOf(128, 256, 512, 1024),
+                current = state.minDuplicateKb,
+                onSelect = vm::setMinDuplicateKb
+            )
+            Divider()
+            CycleRow(
+                title = "اسکرین‌شات‌های قدیمی‌تر از",
+                value = "${state.screenshotDays.toPersianDigits()} روز",
+                options = listOf(7, 30, 60, 90),
+                current = state.screenshotDays,
+                onSelect = vm::setScreenshotDays
+            )
+            Divider()
+            CycleRow(
+                title = "دانلودهای قدیمی‌تر از",
+                value = "${state.downloadDays.toPersianDigits()} روز",
+                options = listOf(30, 60, 90, 180),
+                current = state.downloadDays,
+                onSelect = vm::setDownloadDays
+            )
+            Divider()
+            CycleRow(
+                title = "فایل‌های بزرگ‌تر از",
+                value = "${state.largeFileMb.toPersianDigits()} مگابایت",
+                options = listOf(50, 100, 200, 500),
+                current = state.largeFileMb,
+                onSelect = vm::setLargeFileMb
+            )
+            Divider()
+            CycleRow(
+                title = "حساسیت تشخیص تاری",
+                value = when (state.blurPreset) {
+                    60 -> "سخت‌گیرانه"
+                    100 -> "متوسط"
+                    else -> "ملایم"
+                },
+                options = listOf(60, 100, 160),
+                current = state.blurPreset,
+                onSelect = vm::setBlurPreset
+            )
+            Divider()
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("نمایش فایل‌های مخفی", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        "پوشه‌هایی که با نقطه شروع می‌شوند",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(checked = state.includeHidden, onCheckedChange = vm::setIncludeHidden)
             }
-        )
-        Column(
-            modifier = Modifier.fillMaxSize().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            SettingsSection(title = "مدل هوش مصنوعی") {
-                SettingsRow(
-                    title = "مدل فعال",
-                    subtitle = "Gemma 3 1B Q4_K_M (~۷۰۰ مگابایت)",
-                    actionText = "تغییر",
-                    onAction = { /* TODO: navigate to model manager */ }
-                )
-                Divider()
-                SettingsRow(
-                    title = "دانلود مدل",
-                    subtitle = "فقط روی وای‌فای، با بررسی checksum",
-                    actionText = "دانلود",
-                    onAction = { /* TODO: download model */ }
-                )
-                Divider()
-                SettingsRow(
-                    title = "نصب دستی مدل",
-                    subtitle = "انتخاب فایل GGUF از حافظه",
-                    actionText = "انتخاب فایل",
-                    onAction = { /* TODO: pick file */ }
-                )
+        }
+
+        SettingsSection("مدل هوش مصنوعی") {
+            Text(
+                "وضعیت: ${if (state.modelInstalled) "مدل نصب شده" else "مدلی نصب نشده"}",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                "در این نسخه استنتاج مدل فعال نیست؛ پاسخ‌های چت از دادهٔ واقعی اسکن ساخته می‌شوند. " +
+                    "می‌توانی فایل GGUF را دستی نصب کنی تا در نسخه‌های بعدی استفاده شود.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = { picker.launch(arrayOf("*/*")) },
+                    enabled = !state.busy,
+                    modifier = Modifier.weight(1f)
+                ) { Text("نصب دستی مدل") }
+                Button(
+                    onClick = vm::downloadDefaultModel,
+                    modifier = Modifier.weight(1f)
+                ) { Text("دانلود مدل") }
             }
-            SettingsSection(title = "آستانه‌های اسکن") {
-                SettingsRow(
-                    title = "حداقل اندازه فایل برای تکراری",
-                    subtitle = "۲۵۶ کیلوبایت",
-                    actionText = "تغییر",
-                    onAction = { /* TODO */ }
-                )
-                Divider()
-                SettingsRow(
-                    title = "اسکرین‌شات‌های قدیمی‌تر از",
-                    subtitle = "۳۰ روز",
-                    actionText = "تغییر",
-                    onAction = { /* TODO */ }
-                )
-                Divider()
-                SettingsRow(
-                    title = "دانلودهای قدیمی‌تر از",
-                    subtitle = "۹۰ روز",
-                    actionText = "تغییر",
-                    onAction = { /* TODO */ }
-                )
-                Divider()
-                SettingsRow(
-                    title = "فایل‌های بزرگ‌تر از",
-                    subtitle = "۱۰۰ مگابایت",
-                    actionText = "تغییر",
-                    onAction = { /* TODO */ }
-                )
-                Divider()
-                SettingsRow(
-                    title = "حساسیت تشخیص تاری",
-                    subtitle = "متوسط",
-                    actionText = "تنظیم",
-                    onAction = { /* TODO */ }
-                )
-            }
-            SettingsSection(title = "پوشه‌های مستثنی") {
-                SettingsRow(
-                    title = "مدیریه پوشه‌های مستثنی",
-                    subtitle = "افزودن/حذف پوشه‌ها از اسکن",
-                    actionText = "ویرایش",
-                    onAction = { /* TODO */ }
-                )
-            }
-            SettingsSection(title = "درباره") {
-                SettingsRow(
-                    title = "نسخه",
-                    subtitle = "۱.۰.۰",
-                    actionText = "",
-                    onAction = { }
-                )
-                Divider()
-                SettingsRow(
-                    title = "مجوز همهٔ فایل‌ها",
-                    subtitle = "فعال است",
-                    actionText = "باز کردن تنظیمات",
-                    onAction = { /* TODO */ }
+        }
+
+        state.message?.let { message ->
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+            ) {
+                Text(
+                    message,
+                    modifier = Modifier.padding(12.dp),
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
                 )
             }
         }
+
+        SettingsSection("درباره") {
+            Text("جارو — مشاور حافظهٔ اندروید", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(
+                "همه‌چیز روی خود گوشی پردازش می‌شود. هیچ فایلی آپلود نمی‌شود و هیچ فایلی بدون تأیید تو حذف نمی‌شود.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
+
+        androidx.compose.foundation.layout.Spacer(Modifier.size(24.dp))
     }
 }
 
 @Composable
-fun SettingsSection(title: String, content: @Composable () -> Unit) {
+private fun SettingsSection(title: String, content: @Composable () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(text = title, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            Spacer(modifier = Modifier.size(12.dp))
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
             content()
         }
     }
 }
 
 @Composable
-fun SettingsRow(
+private fun Divider() = HorizontalDivider(
+    modifier = Modifier.padding(vertical = 4.dp),
+    color = MaterialTheme.colorScheme.outlineVariant
+)
+
+@Composable
+private fun CycleRow(
     title: String,
-    subtitle: String,
-    actionText: String,
-    onAction: () -> Unit
+    value: String,
+    options: List<Int>,
+    current: Int,
+    onSelect: (Int) -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(end = 16.dp)
-        ) {
-            Text(text = title, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            Spacer(modifier = Modifier.size(2.dp))
-            Text(text = subtitle, fontSize = 12.sp, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(value, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (actionText.isNotBlank()) {
-            Button(onClick = onAction) {
-                Text(text = actionText, fontSize = 13.sp)
-            }
-        }
+        TextButton(onClick = {
+            val idx = options.indexOf(current)
+            val next = options[(idx + 1).coerceAtLeast(0) % options.size]
+            onSelect(next)
+        }) { Text("تغییر") }
     }
 }

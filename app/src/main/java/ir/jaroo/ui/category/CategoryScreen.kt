@@ -31,13 +31,19 @@ import ir.jaroo.util.formatBytesPrecise
 import ir.jaroo.util.toPersianDigits
 
 @Composable
-fun CategoryScreen(tag: String) {
+fun CategoryScreen(tag: String, onBack: () -> Unit = {}) {
     val vm: CategoryViewModel = viewModel()
     val state by vm.state.collectAsStateWithLifecycle()
 
     LaunchedEffect(tag) { vm.init(tag) }
 
     Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = onBack) { Text("← بازگشت") }
+        }
         CategoryHeader(state, onToggleAll = vm::toggleAll)
 
         if (state.isWarningCategory) {
