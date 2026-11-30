@@ -1,0 +1,66 @@
+package ir.jaroo.scan.detect
+
+import ir.jaroo.scan.RawFile
+import ir.jaroo.scan.hash.FileHasher
+import java.io.File
+
+/** A set of files whose full content hash is identical. */
+data class DetectedDuplicateGroup(
+    val hashFull: String,
+    val files: List<RawFile>
+) {
+    val totalSizeBytes: Long get() = files.sumOf { it.sizeBytes }
+
+    /** Space that would be freed by keeping one copy. */
+    val wastedBytes: Long get() = totalSizeBytes - (files.firstOrNull()?.sizeBytes ?: 0L)
+}
+
+/**
+ * Finds byte-for-byte duplicate files in three passes:
+ * 1. group by size (unique sizes cannot be duplicates),
+ * 2. within size groups, group by hash of the first 64KB,
+ * 3. within those groups, compare full SHA-256.
+ */
+class ExactDuplicateDetector(
+    private val hasher: FileHasherWrapper = DefaultFileHasherWrapper
+) {
+    fun find(files: List<RawFile>, minSizeBytes: Long): List<DetectedDuplicateGroup> {
+        val candidates = files.filter { it.sizeBytes >= minSizeBytes }
+        if (candidates.size < 2) return emptyList()
+
+        val bySize = candidates.groupBy { it.sizeBytes }
+
+        val result = mutableListOf<DetectedDuplicateGroup>()
+
+        for ((_, sameSize) in bySize) {
+            if (sameSize.size < 2) continue
+
+            val byPartial = sameSize.groupBy { hasher.partialHash(File(it.path)) }
+
+            for ((_, samePartial) in byPartial) {
+                if (samePartial.size < 2) continue
+
+                val byFull = samePartial.groupBy { hasher.fullHash(File(it.path)) }
+
+                for ((fullHash, sameFull) in byFull) {
+                    if (sameFull.size >= 2) {
+                        result.add(DetectedDuplicateGroup(hashFull = fullHash, files = sameFull))
+                    }
+                }
+            }
+        }
+
+        return result
+    }
+}
+
+/** Small indirection so tests and the scanner can share the same hasher. */
+interface FileHasherWrapper {
+    fun partialHash(file: File): String
+    fun fullHash(file: File): String
+}
+
+object DefaultFileHasherWrapper : FileHasherWrapper {
+    override fun partialHash(file: File): String = FileHasher.partialHash(file)
+    override fun fullHash(file: File): String = FileHasher.fullHash(file)
+}
