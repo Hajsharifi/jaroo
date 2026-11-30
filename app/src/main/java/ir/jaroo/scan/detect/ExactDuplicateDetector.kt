@@ -29,19 +29,14 @@ class ExactDuplicateDetector(
         if (candidates.size < 2) return emptyList()
 
         val bySize = candidates.groupBy { it.sizeBytes }
-
         val result = mutableListOf<DetectedDuplicateGroup>()
 
         for ((_, sameSize) in bySize) {
             if (sameSize.size < 2) continue
-
             val byPartial = sameSize.groupBy { hasher.partialHash(File(it.path)) }
-
             for ((_, samePartial) in byPartial) {
                 if (samePartial.size < 2) continue
-
                 val byFull = samePartial.groupBy { hasher.fullHash(File(it.path)) }
-
                 for ((fullHash, sameFull) in byFull) {
                     if (sameFull.size >= 2) {
                         result.add(DetectedDuplicateGroup(hashFull = fullHash, files = sameFull))
@@ -49,8 +44,28 @@ class ExactDuplicateDetector(
                 }
             }
         }
-
         return result
+    }
+
+    /**
+     * Same grouping logic as [find], but uses already-computed full hashes.
+     * This avoids re-reading files that the coordinator hashed during enrichment.
+     */
+    fun findWithHashes(
+        files: List<RawFile>,
+        fullHashes: Map<String, String>,
+        minSizeBytes: Long
+    ): List<DetectedDuplicateGroup> {
+        val candidates = files.filter { it.sizeBytes >= minSizeBytes && fullHashes.containsKey(it.path) }
+        if (candidates.size < 2) return emptyList()
+
+        return candidates
+            .groupBy { it.sizeBytes }
+            .values
+            .filter { it.size >= 2 }
+            .flatMap { sameSize -> sameSize.groupBy { fullHashes.getValue(it.path) }.values }
+            .filter { it.size >= 2 }
+            .map { group -> DetectedDuplicateGroup(hashFull = fullHashes.getValue(group.first().path), files = group) }
     }
 }
 

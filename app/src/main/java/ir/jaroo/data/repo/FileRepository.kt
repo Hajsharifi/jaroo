@@ -81,6 +81,13 @@ class FileRepository constructor(
     suspend fun getUnionBytes(tags: List<String>, sessionId: Long): Long =
         tagDao.unionBytes(tags, sessionId) ?: 0
 
+private suspend fun replaceTagRefs(fileId: Long, tags: Set<String>) {
+        tagDao.deleteCrossRefsForFile(fileId)
+        if (tags.isNotEmpty()) tagDao.insertCrossRefs(tags.map { FileTagCrossRef(fileId, it) })
+    }
+
+    suspend fun setTagRefs(fileId: Long, tags: Set<String>) = replaceTagRefs(fileId, tags)
+
     suspend fun requeryTagsForSession(sessionId: Long): Map<String, Int> {
         val counts = tagDao.getAllTagCountsForSession(sessionId)
         return counts.associate { it.tagName to it.count }

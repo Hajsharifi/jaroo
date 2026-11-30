@@ -1,0 +1,174 @@
+package ir.jaroo.scan
+
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import ir.jaroo.data.db.JarooDatabase
+import ir.jaroo.data.db.entity.ScanSession
+import ir.jaroo.data.repo.FileRepository
+import ir.jaroo.data.repo.ScanRepository
+import ir.jaroo.scan.detect.DefaultFileHasherWrapper
+import ir.jaroo.scan.detect.FileHasherWrapper
+import ir.jaroo.scan.detect.TagConfig
+import ir.jaroo.scan.metadata.FileMeta
+import ir.jaroo.scan.metadata.MediaMetadataReader
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ScanCoordinatorTest {
+
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private lateinit var db: JarooDatabase
+    private lateinit var fileRepo: FileRepository
+    private lateinit var scanRepo: ScanRepository
+    private var sessionId: Long = 0L
+
+    private class FakeMetadataReader : MediaMetadataReader {
+        override suspend fun read(path: String): FileMeta? = FileMeta(mimeType = "image/jpeg")
+    }
+
+    private class CountingHasher : FileHasherWrapper {
+        var partialCalls = 0
+        var fullCalls = 0
+        private val delegate = DefaultFileHasherWrapper
+        override fun partialHash(file: File): String {
+            partialCalls++
+            return delegate.partialHash(file)
+        }
+        override fun fullHash(file: File): String {
+            fullCalls++
+            return delegate.fullHash(file)
+        }
+    }
+
+    @Before
+    fun setup() = runBlocking {
+        db = Room.inMemoryDatabaseBuilder(
+            ApplicationProvider.getApplicationContext(),
+            JarooDatabase::class.java
+        ).allowMainThreadQueries().build()
+        fileRepo = FileRepository(db)
+        scanRepo = ScanRepository(db)
+        sessionId = scanRepo.createSession(ScanSession(startedAt = System.currentTimeMillis()))
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+    }
+
+    private fun write(relative: String, size: Int = 400 * 1024, seed: Int = 1): File {
+        val f = File(tmp.root, relative)
+        f.parentFile?.mkdirs()
+        f.writeBytes(ByteArray(size) { ((seed + it) % 251).toByte() })
+        return f
+    }
+
+    private fun coordinator(
+        config: ScanConfig = ScanConfig(
+            rootPath = tmp.root.absolutePath,
+            minFileSizeBytes = 1024
+        ),
+        hasher: FileHasherWrapper = DefaultFileHasherWrapper,
+        cancelled: () -> Boolean = { false }
+    ) = ScanCoordinator(
+        enumerator = FileEnumerator(config),
+        config = config,
+        tagConfig = TagConfig(largeFileBytes = 1024),
+        fileRepository = fileRepo,
+        scanRepository = scanRepo,
+        metadataReader = FakeMetadataReader(),
+        hasher = hasher,
+        isCancelled = cancelled,
+        progressEvery = 1
+    )
+
+    @Test
+    fun fullScanPersistsFilesAndTags() = runBlocking {
+        write("DCIM/a.jpg", seed = 1)
+        write("DCIM/b.jpg", seed = 1) // duplicate of a
+        write("Download/old.zip", seed = 7)
+        write("DCIM/c.jpg", seed = 42)
+
+        val result = coordinator().scan(sessionId)
+
+        assertTrue(result.completed)
+        assertEquals(4, result.filesSeen)
+
+        val files = fileRepo.getAllFilesBySession(sessionId)
+        assertEquals(4, files.size)
+
+        val dupTags = fileRepo.getTagStatsForSession(sessionId, listOf("DUPLICATE_EXACT"))
+        assertEquals(1, dupTags.size)
+        assertEquals(2, dupTags[0].count)
+
+        assertEquals(1, scanRepo.countDuplicateGroupsBySession(sessionId))
+    }
+
+    @Test
+    fun resumeReusesHashesForUnchangedFiles() = runBlocking {
+        write("DCIM/a.jpg", seed = 3)
+        write("DCIM/b.jpg", seed = 4)
+
+        val hasher = CountingHasher()
+        coordinator(hasher = hasher).scan(sessionId)
+        val firstPartials = hasher.partialCalls
+        val firstFulls = hasher.fullCalls
+        assertEquals(2, firstPartials)
+        assertEquals(2, firstFulls)
+
+        coordinator(hasher = hasher).scan(sessionId)
+
+        assertEquals(2, hasher.partialCalls)
+        assertEquals(2, hasher.fullCalls)
+
+        val files = fileRepo.getAllFilesBySession(sessionId)
+        assertEquals(2, files.size)
+    }
+
+    @Test
+    fun cancelKeepsPartialResults() = runBlocking {
+        write("DCIM/a.jpg", seed = 1)
+        write("DCIM/b.jpg", seed = 2)
+        write("DCIM/c.jpg", seed = 3)
+
+        var seen = 0
+        val result = coordinator(cancelled = {
+            seen++ > 0
+        }).scan(sessionId)
+
+        assertTrue(result.cancelled)
+        assertFalse(result.completed)
+
+        val files = fileRepo.getAllFilesBySession(sessionId)
+        assertTrue("expected some persisted files", files.isNotEmpty())
+        assertTrue(files.size < 3)
+    }
+
+    @Test
+    fun deletedFilesMarkedOnRescan() = runBlocking {
+        val a = write("DCIM/a.jpg", seed = 1)
+        write("DCIM/b.jpg", seed = 2)
+
+        coordinator().scan(sessionId)
+        assertEquals(2, fileRepo.getAllFilesBySession(sessionId).size)
+
+        a.delete()
+        coordinator().scan(sessionId)
+
+        val remaining = fileRepo.getAllFilesBySession(sessionId)
+        assertEquals(1, remaining.size)
+    }
+}
