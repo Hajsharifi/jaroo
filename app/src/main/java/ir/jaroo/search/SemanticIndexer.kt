@@ -98,6 +98,12 @@ class SemanticIndexer(
                 break
             }
 
+            if (!embedder.isReady) {
+                lastError = "موتور جست‌وجو بسته شد؛ ایندکس را دوباره شروع کن."
+                cancelled = true
+                break
+            }
+
             onProgress(
                 IndexProgress(
                     state = IndexState.RUNNING,

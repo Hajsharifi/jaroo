@@ -16,6 +16,7 @@ import kotlin.math.sqrt
 /** The three embedding operations the indexer and search screen need. */
 interface MediaEmbedder {
     val lastError: String?
+    val isReady: Boolean
     suspend fun embedText(text: String): FloatArray?
     suspend fun embedImage(imageBytes: ByteArray): FloatArray?
     suspend fun embedAudio(audioBytes: ByteArray): FloatArray?
@@ -45,6 +46,9 @@ class LiteRtEmbeddingEngine(
     var isLoaded: Boolean = false
         private set
 
+    override val isReady: Boolean
+        get() = isLoaded
+
     /** Human-readable reason the last load or embedding attempt failed. */
     override var lastError: String? = null
         private set
@@ -53,6 +57,11 @@ class LiteRtEmbeddingEngine(
         private set
 
     suspend fun load(modelPath: String): Boolean = withContext(Dispatchers.IO) {
+        // A chat answer may still be streaming; stop it and wait before the
+        // embedding model tries to take the same memory.
+        if (EngineProvider.engine.isLoaded) {
+            EngineProvider.engine.unloadSafely()
+        }
         opMutex.withLock { loadLocked(modelPath) }
     }
 
@@ -68,9 +77,7 @@ class LiteRtEmbeddingEngine(
             return false
         }
 
-        // A resident chat model and a resident embedding model together are
-        // more than the phone can hold; free the chat one first.
-        runCatching { EngineProvider.engine.unload() }
+        // The chat engine was already released by [load]; nothing to do here.
 
         val attempts = listOf(
             "CPU" to Backend.CPU(threadCount = threadCount),
@@ -149,6 +156,14 @@ class LiteRtEmbeddingEngine(
         unloadInternal()
     }
 
+    /**
+     * Unloads only after the current embedding call finishes. Closing the
+     * native engine underneath a running call is what used to kill the process.
+     */
+    suspend fun unloadSafely() = withContext(Dispatchers.IO) {
+        opMutex.withLock { unloadInternal() }
+    }
+
     private fun unloadInternal() {
         runCatching { engine?.close() }
         engine = null
@@ -178,6 +193,8 @@ object EmbeddingProvider {
     }
 
     fun unload() = engine.unload()
+
+    suspend fun unloadSafely() = engine.unloadSafely()
 
     /** Releases the chat engine so an embedding model fits in memory. */
     fun releaseChatEngine() = runCatching { EngineProvider.engine.unload() }

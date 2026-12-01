@@ -295,6 +295,22 @@ class LiteRtLlmEngine(
         unloadInternal()
     }
 
+    /**
+     * Waits for a running generation to stop before closing the native engine,
+     * so a chat answer streaming in the background cannot be torn away and take
+     * the process with it.
+     */
+    suspend fun unloadSafely(): Boolean = withContext(Dispatchers.IO) {
+        cancel()
+        val freed = kotlinx.coroutines.withTimeoutOrNull(8_000) {
+            opMutex.withLock {
+                unloadInternal()
+                true
+            }
+        }
+        freed ?: false
+    }
+
     private fun unloadInternal() {
         runCatching { activeConversation.getAndSet(null)?.close() }
         runCatching { engine?.close() }
