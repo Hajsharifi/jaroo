@@ -1,0 +1,197 @@
+package ir.jaroo.data.db
+
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import androidx.test.core.app.ApplicationProvider
+import ir.jaroo.data.db.entity.ScannedFile
+import ir.jaroo.data.db.entity.SemanticMeta
+import ir.jaroo.data.db.entity.SemanticVector
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * Replays an actual version-1 database, built from the exported schema that
+ * beta 7 shipped, and opens it with the current code.
+ *
+ * The regression this guards against is silent: without a migration path Room
+ * would fall back to dropping every table, and the user would only notice that
+ * their scan history and trash list vanished.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class MigrationTest {
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
+
+    private val opened = mutableListOf<JarooDatabase>()
+
+    @After
+    fun closeDatabases() {
+        opened.forEach { it.close() }
+        opened.clear()
+    }
+
+    @Test
+    fun upgradeFromVersionOneKeepsUserRecords() {
+        val name = "migration-keeps-records.db"
+        createVersionOneDatabase(name)
+
+        val db = open(name)
+
+        val file = runBlocking { db.fileDao().getById(1) }
+        assertNotNull("scan history was dropped during upgrade", file)
+        assertEquals("/sdcard/DCIM/keep.jpg", file!!.path)
+        assertEquals(1234L, file.sizeBytes)
+        assertEquals("image/jpeg", file.mimeType)
+
+        val trash = runBlocking { db.trashDao().getById(1) }
+        assertNotNull("trash entry was dropped during upgrade", trash)
+        assertEquals("/sdcard/Download/gone.zip", trash!!.originalPath)
+        assertEquals(999L, trash.sizeBytes)
+
+        assertEquals(2, userVersion(db))
+    }
+
+    @Test
+    fun semanticTablesExistAndWorkAfterUpgrade() = runBlocking {
+        val name = "migration-semantic.db"
+        createVersionOneDatabase(name)
+
+        val db = open(name)
+        val dao = db.semanticDao()
+
+        dao.upsert(
+            SemanticVector(
+                fileId = 1,
+                path = "/sdcard/DCIM/keep.jpg",
+                name = "keep.jpg",
+                kind = "PHOTO",
+                mimeType = "image/jpeg",
+                sizeBytes = 1234,
+                modifiedEpochMs = 111,
+                vector = ByteArray(8),
+                modelId = "embedding-test"
+            )
+        )
+        assertEquals(1, dao.count())
+        assertEquals("/sdcard/DCIM/keep.jpg", dao.getByPath("/sdcard/DCIM/keep.jpg")?.path)
+
+        dao.upsertMeta(SemanticMeta(id = 1, modelId = "embedding-test", dimension = 256))
+        assertEquals("embedding-test", dao.meta()?.modelId)
+        assertEquals(256, dao.meta()?.dimension)
+    }
+
+    @Test
+    fun freshInstallCreatesUsableVersionTwoDatabase() = runBlocking {
+        val name = "migration-fresh.db"
+        context.deleteDatabase(name)
+
+        val db = open(name)
+        assertEquals(2, userVersion(db))
+        assertEquals(0, db.semanticDao().count())
+
+        val id = db.fileDao().insert(
+            ScannedFile(
+                path = "/sdcard/DCIM/new.jpg",
+                name = "new.jpg",
+                sizeBytes = 10,
+                lastModifiedEpochMs = 1,
+                mimeType = "image/jpeg",
+                width = null,
+                height = null,
+                durationMs = null,
+                scanSessionId = 1
+            )
+        )
+        assertTrue(id > 0)
+        assertEquals("/sdcard/DCIM/new.jpg", db.fileDao().getById(id)?.path)
+    }
+
+    private fun open(name: String): JarooDatabase =
+        JarooDatabase.build(context, name).also { opened += it }
+
+    private fun userVersion(db: JarooDatabase): Int =
+        db.openHelper.readableDatabase
+            .query("PRAGMA user_version")
+            .use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                cursor.getInt(0)
+            }
+
+    /**
+     * Recreates the exact version-1 tables and indices from `1.json`, then seeds
+     * the rows a real user would have.
+     */
+    private fun createVersionOneDatabase(name: String) {
+        context.deleteDatabase(name)
+        val path = context.getDatabasePath(name)
+        path.parentFile?.mkdirs()
+
+        val schema = readSchema()
+        val raw = SQLiteDatabase.openOrCreateDatabase(path, null)
+        try {
+            val entities = schema.getJSONArray("entities")
+            for (i in 0 until entities.length()) {
+                val entity = entities.getJSONObject(i)
+                val table = entity.getString("tableName")
+                exec(raw, entity.getString("createSql"), table)
+                val indices = entity.optJSONArray("indices") ?: continue
+                for (j in 0 until indices.length()) {
+                    exec(raw, indices.getJSONObject(j).getString("createSql"), table)
+                }
+            }
+            val setup = schema.optJSONArray("setupQueries")
+            if (setup != null) {
+                for (i in 0 until setup.length()) raw.execSQL(setup.getString(i))
+            }
+
+            raw.execSQL(
+                """
+                INSERT INTO scanned_files
+                    (id, path, name, sizeBytes, lastModifiedEpochMs, mimeType,
+                     width, height, durationMs, hashPrefix, hashFull, perceptualHash,
+                     blurScore, scanSessionId, isDeleted, createdAt, updatedAt)
+                VALUES
+                    (1, '/sdcard/DCIM/keep.jpg', 'keep.jpg', 1234, 111, 'image/jpeg',
+                     NULL, NULL, NULL, 'aa', 'bb', NULL,
+                     NULL, 7, 0, 900, 900)
+                """.trimIndent()
+            )
+            raw.execSQL(
+                """
+                INSERT INTO trash_entries
+                    (id, originalPath, trashPath, name, sizeBytes, mimeType,
+                     trashedAt, originalLastModified, scanSessionId,
+                     isRestored, restoredAt, isPurged, purgedAt)
+                VALUES
+                    (1, '/sdcard/Download/gone.zip', '/sdcard/Android/media/ir.jaroo/trash/gone.zip',
+                     'gone.zip', 999, 'application/zip', 950, 940, 7, 0, NULL, 0, NULL)
+                """.trimIndent()
+            )
+
+            raw.version = 1
+        } finally {
+            raw.close()
+        }
+    }
+
+    private fun readSchema(): JSONObject {
+        val stream = javaClass.classLoader!!
+            .getResourceAsStream("ir.jaroo.data.db.JarooDatabase/1.json")
+            ?: error("exported schema 1.json is missing from the test classpath")
+        val text = stream.bufferedReader().use { it.readText() }
+        return JSONObject(text).getJSONObject("database")
+    }
+
+    private fun exec(db: SQLiteDatabase, sql: String, table: String) {
+        db.execSQL(sql.replace("\${TABLE_NAME}", table))
+    }
+}

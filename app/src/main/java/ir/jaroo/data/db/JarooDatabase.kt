@@ -38,7 +38,7 @@ import ir.jaroo.data.db.entity.TrashEntry
         SemanticMeta::class
     ],
     version = 2,
-    exportSchema = false
+    exportSchema = true
 )
 @TypeConverters(Converters::class)
 abstract class JarooDatabase : RoomDatabase() {
@@ -54,17 +54,22 @@ abstract class JarooDatabase : RoomDatabase() {
     companion object {
         @Volatile private var INSTANCE: JarooDatabase? = null
 
+        /**
+         * The one way to build this database. Shared by the singleton below and
+         * by migration tests, so what the tests open is exactly what ships.
+         */
+        internal fun build(context: Context, name: String = "jaroo.db"): JarooDatabase =
+            Room.databaseBuilder(
+                context.applicationContext,
+                JarooDatabase::class.java,
+                name
+            )
+                .addMigrations(*JarooMigrations.ALL)
+                .build()
+
         fun getInstance(context: Context): JarooDatabase {
             return INSTANCE ?: synchronized(this) {
-                val instance = Room.databaseBuilder(
-                    context.applicationContext,
-                    JarooDatabase::class.java,
-                    "jaroo.db"
-                )
-                    .fallbackToDestructiveMigration()
-                    .build()
-                INSTANCE = instance
-                instance
+                INSTANCE ?: build(context).also { INSTANCE = it }
             }
         }
     }

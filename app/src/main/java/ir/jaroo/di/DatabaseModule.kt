@@ -1,7 +1,6 @@
 package ir.jaroo.di
 
 import android.content.Context
-import androidx.room.Room
 import ir.jaroo.data.db.JarooDatabase
 import ir.jaroo.data.repo.FileRepository
 import ir.jaroo.data.repo.ScanRepository
@@ -10,15 +9,13 @@ import ir.jaroo.data.repo.TrashRepository
 
 object DatabaseModule {
 
-    fun provideDatabase(context: Context): JarooDatabase {
-        return Room.databaseBuilder(
-            context.applicationContext,
-            JarooDatabase::class.java,
-            "jaroo.db"
-        )
-            .fallbackToDestructiveMigration()
-            .build()
-    }
+    /**
+     * One database instance per process. Building a new [Room][androidx.room.Room]
+     * instance per ViewModel meant several connection pools and invalidation
+     * trackers over the same file; the singleton lives in [JarooDatabase].
+     */
+    fun provideDatabase(context: Context): JarooDatabase =
+        JarooDatabase.getInstance(context)
 
     fun provideFileRepository(database: JarooDatabase): FileRepository =
         FileRepository(database)

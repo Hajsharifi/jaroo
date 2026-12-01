@@ -29,6 +29,12 @@ android {
         kotlinCompilerExtensionVersion = "1.5.10"
     }
 
+    // Migration tests replay the real exported schema, so the JSON files ship
+    // on the unit-test classpath as well.
+    sourceSets {
+        getByName("test").resources.srcDir("$projectDir/schemas")
+    }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1,LICENSE,NOTICE}*"
@@ -93,6 +99,11 @@ android {
  * Room 2.6's bundled kotlinx-metadata (max 2.0) cannot read. Pin the coroutines
  * version this project is already compiled and tested against.
  */
+ksp {
+    // Versioned Room schemas are the source of truth for migrations.
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 configurations.all {
     resolutionStrategy.force(
         "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1",
