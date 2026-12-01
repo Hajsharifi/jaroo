@@ -49,6 +49,28 @@ object JarooMigrations {
         }
     }
 
+    /**
+     * Version 3 added the trash journal. Existing rows are mapped onto the new
+     * states so a restored or purged entry is never mistaken for one still in
+     * the trash.
+     */
+    val MIGRATION_2_3 = object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "ALTER TABLE `trash_entries` ADD COLUMN `state` TEXT NOT NULL DEFAULT 'TRASHED'"
+            )
+            db.execSQL(
+                "ALTER TABLE `trash_entries` ADD COLUMN `pendingPath` TEXT"
+            )
+            db.execSQL(
+                "UPDATE `trash_entries` SET `state` = 'RESTORED' WHERE `isRestored` = 1"
+            )
+            db.execSQL(
+                "UPDATE `trash_entries` SET `state` = 'PURGED' WHERE `isPurged` = 1"
+            )
+        }
+    }
+
     /** Every migration the app knows, in order. */
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2)
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
 }

@@ -2,8 +2,12 @@ package ir.jaroo.trash
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import io.mockk.coEvery
+import io.mockk.mockk
 import ir.jaroo.data.db.JarooDatabase
 import ir.jaroo.data.db.entity.ScannedFile
+import ir.jaroo.data.db.entity.TrashEntry
+import ir.jaroo.data.db.entity.TrashState
 import ir.jaroo.data.repo.TrashRepository
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -161,5 +165,201 @@ class TrashManagerTest {
 
         assertEquals(1, result.moved)
         assertEquals(1, repo.getActiveEntriesSync().size)
+    }
+
+    // ---- crash safety ------------------------------------------------------
+
+    @Test
+    fun journalRowExistsBeforeTheFileMoves() = runBlocking {
+        val f = source("order.jpg")
+        var entriesAtRename = -1
+        val ops = FakeOps(onRename = {
+            entriesAtRename = runBlocking { repo.getActiveEntriesSync().size }
+        })
+        val journaled = TrashManager(trashRoot, repo, notifier, ops) { 1_000L }
+
+        journaled.moveToTrash(listOf(scanned(f)))
+
+        assertEquals("the entry must be written before the rename", 1, entriesAtRename)
+    }
+
+    @Test
+    fun whenTheJournalCannotBeWrittenTheFileStaysPut() = runBlocking {
+        val f = source("nowrite.jpg")
+        val broken = mockk<TrashRepository>(relaxed = true)
+        coEvery { broken.insertEntry(any()) } throws IllegalStateException("db down")
+        val guarded = TrashManager(trashRoot, broken, notifier) { 1_000L }
+
+        val result = guarded.moveToTrash(listOf(scanned(f)))
+
+        assertEquals(0, result.moved)
+        assertEquals(1, result.failed)
+        assertTrue("file must not move without a recovery breadcrumb", f.exists())
+    }
+
+    @Test
+    fun failedMoveLeavesNoPhantomEntry() = runBlocking {
+        val f = source("stuck.jpg")
+        val ops = FakeOps(renameResult = false, copyResult = false)
+        val failing = TrashManager(trashRoot, repo, notifier, ops) { 1_000L }
+
+        val result = failing.moveToTrash(listOf(scanned(f)))
+
+        assertEquals(0, result.moved)
+        assertEquals(1, result.failed)
+        assertTrue(f.exists())
+        assertTrue(repo.getActiveEntriesSync().isEmpty())
+        assertTrue(repo.getPendingEntriesSync().isEmpty())
+    }
+
+    @Test
+    fun recoverCompletesAMoveThatFinishedOnDisk() = runBlocking {
+        val original = File(tmp.root, "dir/g.jpg")
+        val moved = journaledFile("g.jpg")
+        val id = journalEntry(original, moved, TrashState.MOVING)
+
+        val repaired = manager.recover()
+
+        assertEquals(1, repaired)
+        val entry = repo.getEntryById(id)!!
+        assertEquals(TrashState.TRASHED, entry.state)
+        assertTrue(moved.exists())
+        assertEquals(1, notifier.moved.size)
+    }
+
+    @Test
+    fun recoverDropsARowWhoseMoveNeverHappened() = runBlocking {
+        val original = source("h.jpg")
+        val neverMoved = File(trashRoot, "h.jpg")
+        val id = journalEntry(original, neverMoved, TrashState.MOVING)
+
+        manager.recover()
+
+        assertNull(repo.getEntryById(id))
+        assertTrue(original.exists())
+    }
+
+    @Test
+    fun recoverRemovesOurCopyWhenTheSourceSurvived() = runBlocking {
+        val original = source("i.jpg", "content")
+        val copy = journaledFile("i.jpg", "content")
+        val id = journalEntry(original, copy, TrashState.MOVING)
+
+        manager.recover()
+
+        assertNull(repo.getEntryById(id))
+        assertTrue(original.exists())
+        assertFalse("our partial copy must not linger", copy.exists())
+    }
+
+    @Test
+    fun recoverFinishesAnInterruptedRestore() = runBlocking {
+        val destination = File(tmp.root, "j.jpg").apply { writeText("restored") }
+        val missingTrash = File(trashRoot, "j.jpg")
+        val id = journalEntry(destination, missingTrash, TrashState.RESTORING, destination.path)
+
+        manager.recover()
+
+        val entry = repo.getEntryById(id)!!
+        assertEquals(TrashState.RESTORED, entry.state)
+        assertTrue(entry.isRestored)
+        assertEquals(1, notifier.moved.size)
+    }
+
+    @Test
+    fun recoverFinishesARestoreWhoseSourceDeleteWasLost() = runBlocking {
+        val destination = File(tmp.root, "k.jpg").apply { writeText("restored") }
+        val stillThere = journaledFile("k.jpg", "restored")
+        val id = journalEntry(destination, stillThere, TrashState.RESTORING, destination.path)
+
+        manager.recover()
+
+        val entry = repo.getEntryById(id)!!
+        assertEquals(TrashState.RESTORED, entry.state)
+        assertTrue(destination.exists())
+        assertFalse("the duplicate in trash must go", stillThere.exists())
+    }
+
+    @Test
+    fun recoverRevertsARestoreThatNeverStarted() = runBlocking {
+        val destination = File(tmp.root, "l.jpg")
+        val stillThere = journaledFile("l.jpg")
+        val id = journalEntry(destination, stillThere, TrashState.RESTORING, destination.path)
+
+        manager.recover()
+
+        assertEquals(TrashState.TRASHED, repo.getEntryById(id)!!.state)
+        assertTrue(stillThere.exists())
+    }
+
+    @Test
+    fun recoverMarksAPurgeCompleteWhenTheFileIsGone() = runBlocking {
+        val gone = File(trashRoot, "m.jpg")
+        val id = journalEntry(File(tmp.root, "m.jpg"), gone, TrashState.PURGING)
+
+        manager.recover()
+
+        val entry = repo.getEntryById(id)!!
+        assertEquals(TrashState.PURGED, entry.state)
+        assertTrue(entry.isPurged)
+    }
+
+    @Test
+    fun recoverRevertsAPurgeWhoseDeleteFailed() = runBlocking {
+        val stillThere = journaledFile("n.jpg")
+        val id = journalEntry(File(tmp.root, "n.jpg"), stillThere, TrashState.PURGING)
+
+        manager.recover()
+
+        assertEquals(TrashState.TRASHED, repo.getEntryById(id)!!.state)
+        assertTrue(stillThere.exists())
+    }
+
+    private fun journaledFile(name: String, content: String = "x"): File {
+        trashRoot.mkdirs()
+        return File(trashRoot, name).apply { writeText(content) }
+    }
+
+    private suspend fun journalEntry(
+        original: File,
+        trash: File,
+        state: String,
+        pending: String? = null
+    ): Long {
+        trashRoot.mkdirs()
+        return repo.insertEntry(
+            TrashEntry(
+                originalPath = original.absolutePath,
+                trashPath = trash.absolutePath,
+                name = trash.name,
+                sizeBytes = 10,
+                mimeType = "image/jpeg",
+                trashedAt = 1,
+                originalLastModified = 1,
+                scanSessionId = 1,
+                state = state,
+                pendingPath = pending
+            )
+        )
+    }
+
+    private class FakeOps(
+        var renameResult: Boolean = true,
+        var copyResult: Boolean = true,
+        var deleteResult: Boolean = true,
+        var onRename: (() -> Unit)? = null
+    ) : FileOps {
+        override fun exists(file: File) = file.exists()
+        override fun isFile(file: File) = file.isFile
+        override fun length(file: File) = file.length()
+        override fun rename(from: File, to: File): Boolean {
+            onRename?.invoke()
+            return renameResult && from.renameTo(to)
+        }
+
+        override fun copy(from: File, to: File) =
+            copyResult && RealFileOps.copy(from, to)
+
+        override fun delete(file: File) = deleteResult && file.delete()
     }
 }

@@ -1,5 +1,38 @@
 package ir.jaroo
 
 import android.app.Application
+import android.util.Log
+import ir.jaroo.trash.TrashManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlin.coroutines.cancellation.CancellationException
 
-class JarooApp : Application()
+class JarooApp : Application() {
+
+    override fun onCreate() {
+        super.onCreate()
+
+        // Finish or undo any trash move/restore/purge that a crash interrupted,
+        // before the user sees a list that disagrees with the disk. Off the main
+        // thread: this opens the database and stats a few files.
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                val repaired = TrashManager.create(this@JarooApp).recover()
+                if (repaired > 0) {
+                    Log.i(TAG, "trash recovery repaired $repaired entries")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                // Recovery must never stop the app from starting.
+                Log.w(TAG, "trash recovery failed", t)
+            }
+        }
+    }
+
+    private companion object {
+        const val TAG = "JarooApp"
+    }
+}

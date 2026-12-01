@@ -1,7 +1,6 @@
 package ir.jaroo.ui.search
 
 import android.app.Application
-import android.os.Environment
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import ir.jaroo.ai.EmbeddingProvider
@@ -64,10 +63,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
 
     private val trashManager by lazy {
         TrashManager(
-            trashRoot = File(
-                Environment.getExternalStorageDirectory(),
-                "Android/media/${getApplication<Application>().packageName}/trash"
-            ),
+            trashRoot = TrashManager.rootFor(getApplication()),
             repository = trashRepo,
             notifier = AndroidMediaStoreNotifier(getApplication())
         )

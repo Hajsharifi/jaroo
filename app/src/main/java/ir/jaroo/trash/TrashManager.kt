@@ -1,9 +1,15 @@
 package ir.jaroo.trash
 
+import android.content.Context
+import android.os.Environment
+import ir.jaroo.data.db.JarooDatabase
 import ir.jaroo.data.db.entity.ScannedFile
 import ir.jaroo.data.db.entity.TrashEntry
+import ir.jaroo.data.db.entity.TrashState
 import ir.jaroo.data.repo.TrashRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -30,131 +36,267 @@ data class EmptyResult(
  * so moving is an atomic rename whenever possible; a copy+delete fallback covers
  * cross-volume cases. Nothing is ever overwritten: colliding names get a
  * numeric suffix.
+ *
+ * Every filesystem mutation is preceded by a journal write ([TrashState]), so a
+ * process death mid-operation is finished or undone by [recover] on the next
+ * start instead of leaving a file that no row points at.
  */
 class TrashManager(
     private val trashRoot: File,
     private val repository: TrashRepository,
     private val notifier: MediaStoreNotifier,
+    private val ops: FileOps = RealFileOps,
     private val clock: () -> Long = System::currentTimeMillis
 ) {
 
     suspend fun moveToTrash(files: List<ScannedFile>): MoveResult = withContext(Dispatchers.IO) {
-        if (!trashRoot.exists()) trashRoot.mkdirs()
+        processLock.withLock {
+            if (!ops.exists(trashRoot)) trashRoot.mkdirs()
 
-        var moved = 0
-        var failed = 0
-        var movedBytes = 0L
-        val seenPaths = mutableSetOf<String>()
+            var moved = 0
+            var failed = 0
+            var movedBytes = 0L
+            val seenPaths = mutableSetOf<String>()
 
-        for (file in files) {
-            if (!seenPaths.add(file.path)) continue
-            val source = File(file.path)
-            if (!source.isFile) {
-                failed++
-                continue
-            }
-
-            val target = uniqueTarget(source.name)
-            val ok = try {
-                if (source.renameTo(target)) {
-                    true
-                } else {
-                    source.copyTo(target, overwrite = false)
-                    if (!source.delete()) {
-                        target.delete()
-                        false
-                    } else {
-                        true
-                    }
+            for (file in files) {
+                if (!seenPaths.add(file.path)) continue
+                val source = File(file.path)
+                if (!ops.isFile(source)) {
+                    failed++
+                    continue
                 }
-            } catch (t: Throwable) {
-                runCatching { target.delete() }
-                false
+
+                val target = uniqueTarget(source.name)
+
+                // The row exists before the file moves. If this write fails there
+                // is no recovery breadcrumb, so the file is left untouched.
+                val entryId = try {
+                    repository.insertEntry(
+                        TrashEntry(
+                            originalPath = source.absolutePath,
+                            trashPath = target.absolutePath,
+                            name = source.name,
+                            sizeBytes = file.sizeBytes,
+                            mimeType = file.mimeType,
+                            trashedAt = clock(),
+                            originalLastModified = file.lastModifiedEpochMs,
+                            scanSessionId = file.scanSessionId,
+                            state = TrashState.MOVING
+                        )
+                    )
+                } catch (t: Throwable) {
+                    failed++
+                    continue
+                }
+
+                if (!moveFile(source, target)) {
+                    runCatching { repository.deleteEntry(entryId) }
+                    failed++
+                    continue
+                }
+
+                // The file is in the trash. If this update fails, recovery still
+                // finds the row in MOVING and completes it.
+                runCatching { repository.markTrashed(entryId) }
+                notifier.onFileMoved(source.absolutePath, target.absolutePath)
+                moved++
+                movedBytes += file.sizeBytes
             }
 
-            if (!ok) {
-                failed++
-                continue
-            }
-
-            repository.insertEntry(
-                TrashEntry(
-                    originalPath = source.absolutePath,
-                    trashPath = target.absolutePath,
-                    name = source.name,
-                    sizeBytes = file.sizeBytes,
-                    mimeType = file.mimeType,
-                    trashedAt = clock(),
-                    originalLastModified = file.lastModifiedEpochMs,
-                    scanSessionId = file.scanSessionId
-                )
-            )
-            notifier.onFileMoved(source.absolutePath, target.absolutePath)
-            moved++
-            movedBytes += file.sizeBytes
+            MoveResult(moved = moved, failed = failed, movedBytes = movedBytes)
         }
-
-        MoveResult(moved = moved, failed = failed, movedBytes = movedBytes)
     }
 
     suspend fun restore(ids: List<Long>): RestoreResult = withContext(Dispatchers.IO) {
-        var restored = 0
-        var failed = 0
+        processLock.withLock {
+            var restored = 0
+            var failed = 0
 
-        for (id in ids) {
-            val entry = repository.getEntryById(id)
-            if (entry == null || entry.isPurged || entry.isRestored) {
-                failed++
-                continue
-            }
-
-            val source = File(entry.trashPath)
-            if (!source.isFile) { failed++; continue }
-
-            val original = File(entry.originalPath)
-            val destination = if (original.exists()) uniqueSibling(original) else original
-            destination.parentFile?.mkdirs()
-
-            val ok = try {
-                if (source.renameTo(destination)) true
-                else {
-                    source.copyTo(destination, overwrite = false)
-                    if (!source.delete()) {
-                        destination.delete()
-                        false
-                    } else true
+            for (id in ids) {
+                val entry = repository.getEntryById(id)
+                if (entry == null || entry.isPurged || entry.isRestored) {
+                    failed++
+                    continue
                 }
-            } catch (t: Throwable) {
-                runCatching { destination.delete() }
-                false
+                if (entry.state != TrashState.TRASHED && entry.state != TrashState.RESTORING) {
+                    failed++
+                    continue
+                }
+
+                val source = File(entry.trashPath)
+                if (!ops.isFile(source)) {
+                    failed++
+                    continue
+                }
+
+                val original = File(entry.originalPath)
+                val destination = if (ops.exists(original)) uniqueSibling(original) else original
+                destination.parentFile?.mkdirs()
+
+                // Record where the file is going before it goes there.
+                val journalled = try {
+                    repository.markRestoring(id, destination.absolutePath)
+                    true
+                } catch (t: Throwable) {
+                    false
+                }
+                if (!journalled) {
+                    failed++
+                    continue
+                }
+
+                if (!moveFile(source, destination)) {
+                    runCatching { repository.markTrashed(id) }
+                    failed++
+                    continue
+                }
+
+                repository.markRestored(id, clock())
+                notifier.onFileMoved(source.absolutePath, destination.absolutePath)
+                restored++
             }
 
-            if (!ok) { failed++; continue }
-
-            repository.markRestored(id, clock())
-            notifier.onFileMoved(source.absolutePath, destination.absolutePath)
-            restored++
+            RestoreResult(restored = restored, failed = failed)
         }
-
-        RestoreResult(restored = restored, failed = failed)
     }
 
     suspend fun empty(): EmptyResult = withContext(Dispatchers.IO) {
-        val entries = repository.getActiveEntriesSync()
-        var purged = 0
-        var freed = 0L
+        processLock.withLock {
+            val entries = repository.getActiveEntriesSync()
+            var purged = 0
+            var freed = 0L
 
-        for (entry in entries) {
-            val file = File(entry.trashPath)
-            val deleted = !file.exists() || file.delete()
-            if (!deleted) continue
+            for (entry in entries) {
+                val file = File(entry.trashPath)
+                runCatching { repository.markPurging(entry.id) }
+
+                val deleted = !ops.exists(file) || ops.delete(file)
+                if (!deleted) {
+                    runCatching { repository.markTrashed(entry.id) }
+                    continue
+                }
+
+                repository.markPurged(entry.id, clock())
+                notifier.onFileDeleted(entry.trashPath)
+                purged++
+                freed += entry.sizeBytes
+            }
+
+            EmptyResult(purged = purged, freedBytes = freed)
+        }
+    }
+
+    /**
+     * Finishes or undoes operations a crash interrupted. Safe to call on every
+     * start: it only looks at in-flight rows and resolves each to a terminal
+     * state using what is actually on disk.
+     *
+     * @return how many entries were repaired.
+     */
+    suspend fun recover(): Int = withContext(Dispatchers.IO) {
+        processLock.withLock {
+            if (!ops.exists(trashRoot)) return@withLock 0
+
+            var repaired = 0
+            for (entry in repository.getPendingEntriesSync()) {
+                when (entry.state) {
+                    TrashState.MOVING -> recoverMove(entry)
+                    TrashState.RESTORING -> recoverRestore(entry)
+                    TrashState.PURGING -> recoverPurge(entry)
+                    else -> continue
+                }
+                repaired++
+            }
+            repaired
+        }
+    }
+
+    private suspend fun recoverMove(entry: TrashEntry) {
+        val trash = File(entry.trashPath)
+        val original = File(entry.originalPath)
+        when {
+            // A copy fallback copied the file but never removed the source.
+            // The original is authoritative, so drop our copy and the row.
+            ops.isFile(trash) && ops.isFile(original) ->
+                if (ops.delete(trash)) repository.deleteEntry(entry.id)
+                else repository.markTrashed(entry.id)
+
+            ops.isFile(trash) -> {
+                repository.markTrashed(entry.id)
+                notifier.onFileMoved(entry.originalPath, entry.trashPath)
+            }
+
+            // The move never happened, or the source disappeared on its own.
+            else -> repository.deleteEntry(entry.id)
+        }
+    }
+
+    private suspend fun recoverRestore(entry: TrashEntry) {
+        val trash = File(entry.trashPath)
+        val destination = entry.pendingPath?.let(::File)
+        when {
+            // The copy reached its destination; the source delete was lost.
+            destination != null && ops.isFile(destination) && ops.isFile(trash) ->
+                if (ops.delete(trash)) {
+                    repository.markRestored(entry.id, clock())
+                    notifier.onFileMoved(entry.trashPath, destination.path)
+                } else {
+                    repository.markTrashed(entry.id)
+                }
+
+            destination != null && ops.isFile(destination) -> {
+                repository.markRestored(entry.id, clock())
+                notifier.onFileMoved(entry.trashPath, destination.path)
+            }
+
+            // The restore never started.
+            ops.isFile(trash) -> repository.markTrashed(entry.id)
+
+            // Nothing is left to manage; the file vanished on its own.
+            else -> repository.deleteEntry(entry.id)
+        }
+    }
+
+    private suspend fun recoverPurge(entry: TrashEntry) {
+        if (ops.exists(File(entry.trashPath))) {
+            repository.markTrashed(entry.id)
+        } else {
             repository.markPurged(entry.id, clock())
             notifier.onFileDeleted(entry.trashPath)
-            purged++
-            freed += entry.sizeBytes
         }
+    }
 
-        EmptyResult(purged = purged, freedBytes = freed)
+    /**
+     * Rename when possible, otherwise copy, verify the copy, then delete the
+     * source. A failed attempt never leaves a half-written target behind.
+     */
+    private fun moveFile(source: File, target: File): Boolean = try {
+        if (ops.rename(source, target)) {
+            true
+        } else {
+            val expected = ops.length(source)
+            when {
+                !ops.copy(source, target) -> {
+                    ops.delete(target)
+                    false
+                }
+
+                ops.length(target) != expected -> {
+                    ops.delete(target)
+                    false
+                }
+
+                !ops.delete(source) -> {
+                    ops.delete(target)
+                    false
+                }
+
+                else -> true
+            }
+        }
+    } catch (t: Throwable) {
+        runCatching { ops.delete(target) }
+        false
     }
 
     internal fun uniqueTarget(name: String): File = uniqueIn(trashRoot, name)
@@ -166,7 +308,7 @@ class TrashManager(
 
     private fun uniqueIn(dir: File, name: String): File {
         var candidate = File(dir, name)
-        if (!candidate.exists()) return candidate
+        if (!ops.exists(candidate)) return candidate
 
         val dot = name.lastIndexOf('.')
         val base = if (dot > 0) name.substring(0, dot) else name
@@ -174,8 +316,28 @@ class TrashManager(
         var index = 1
         while (true) {
             candidate = File(dir, "$base ($index)$ext")
-            if (!candidate.exists()) return candidate
+            if (!ops.exists(candidate)) return candidate
             index++
         }
+    }
+
+    companion object {
+        /**
+         * User operations and startup recovery must not interleave: recovery
+         * that ran while a fresh move was between its journal write and the
+         * rename would delete a perfectly good row.
+         */
+        private val processLock = Mutex()
+
+        fun rootFor(context: Context): File = File(
+            Environment.getExternalStorageDirectory(),
+            "Android/media/${context.packageName}/trash"
+        )
+
+        fun create(context: Context): TrashManager = TrashManager(
+            trashRoot = rootFor(context),
+            repository = TrashRepository(JarooDatabase.getInstance(context)),
+            notifier = AndroidMediaStoreNotifier(context)
+        )
     }
 }

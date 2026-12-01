@@ -1,7 +1,6 @@
 package ir.jaroo.ui.trash
 
 import android.app.Application
-import android.os.Environment
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import ir.jaroo.data.db.JarooDatabase
@@ -16,7 +15,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 data class TrashUiState(
     val entries: List<TrashEntry> = emptyList(),
@@ -33,10 +31,7 @@ class TrashViewModel(application: Application) : AndroidViewModel(application) {
 
     private val trashManager: TrashManager by lazy {
         TrashManager(
-            trashRoot = File(
-                Environment.getExternalStorageDirectory(),
-                "Android/media/${application.packageName}/trash"
-            ),
+            trashRoot = TrashManager.rootFor(application),
             repository = repository,
             notifier = AndroidMediaStoreNotifier(application)
         )

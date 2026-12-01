@@ -19,5 +19,10 @@ data class TrashEntry(
     val isRestored: Boolean = false,
     val restoredAt: Long? = null,
     val isPurged: Boolean = false,
-    val purgedAt: Long? = null
+    val purgedAt: Long? = null,
+    /** Journal state; see [TrashState]. */
+    @androidx.room.ColumnInfo(defaultValue = "TRASHED")
+    val state: String = TrashState.TRASHED,
+    /** Destination of an in-flight restore, recorded before the file moves. */
+    val pendingPath: String? = null
 )

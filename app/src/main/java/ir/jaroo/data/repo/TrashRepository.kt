@@ -35,6 +35,16 @@ class TrashRepository constructor(
 
     suspend fun markMultiplePurged(ids: List<Long>, now: Long) = trashDao.markMultiplePurged(ids, now)
 
+    suspend fun markTrashed(id: Long) = trashDao.markTrashed(id)
+
+    suspend fun markRestoring(id: Long, destination: String) = trashDao.markRestoring(id, destination)
+
+    suspend fun markPurging(id: Long) = trashDao.markPurging(id)
+
+    suspend fun getPendingEntriesSync(): List<TrashEntry> = trashDao.getPendingSync()
+
+    suspend fun deleteEntry(id: Long) = trashDao.deleteById(id)
+
     suspend fun deleteOldPurged(cutoff: Long) = trashDao.deleteOldPurged(cutoff)
 
     suspend fun deleteOldRestored(cutoff: Long) = trashDao.deleteOldRestored(cutoff)

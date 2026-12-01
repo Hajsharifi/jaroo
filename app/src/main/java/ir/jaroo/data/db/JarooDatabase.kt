@@ -37,7 +37,7 @@ import ir.jaroo.data.db.entity.TrashEntry
         SemanticVector::class,
         SemanticMeta::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 @TypeConverters(Converters::class)

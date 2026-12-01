@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import ir.jaroo.data.db.entity.ScannedFile
 import ir.jaroo.data.db.entity.SemanticMeta
 import ir.jaroo.data.db.entity.SemanticVector
+import ir.jaroo.data.db.entity.TrashState
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.After
@@ -18,12 +19,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Replays an actual version-1 database, built from the exported schema that
- * beta 7 shipped, and opens it with the current code.
+ * Replays actual version-1 and version-2 databases, built from the exported
+ * schemas that beta 7 and beta 8 shipped, and opens them with the current code.
  *
  * The regression this guards against is silent: without a migration path Room
- * would fall back to dropping every table, and the user would only notice that
- * their scan history and trash list vanished.
+ * drops every table, and the user only notices that their scan history and
+ * trash list vanished.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -42,7 +43,7 @@ class MigrationTest {
     @Test
     fun upgradeFromVersionOneKeepsUserRecords() {
         val name = "migration-keeps-records.db"
-        createVersionOneDatabase(name)
+        createDatabase(name, version = 1)
 
         val db = open(name)
 
@@ -55,15 +56,33 @@ class MigrationTest {
         val trash = runBlocking { db.trashDao().getById(1) }
         assertNotNull("trash entry was dropped during upgrade", trash)
         assertEquals("/sdcard/Download/gone.zip", trash!!.originalPath)
-        assertEquals(999L, trash.sizeBytes)
+        assertEquals(TrashState.TRASHED, trash.state)
 
-        assertEquals(2, userVersion(db))
+        assertEquals(3, userVersion(db))
+    }
+
+    @Test
+    fun upgradeFromVersionTwoAddsTheTrashJournal() {
+        val name = "migration-journal.db"
+        createDatabase(name, version = 2)
+
+        val db = open(name)
+
+        val active = runBlocking { db.trashDao().getById(1) }!!
+        assertEquals(TrashState.TRASHED, active.state)
+        assertEquals(null, active.pendingPath)
+
+        val restored = runBlocking { db.trashDao().getById(2) }!!
+        assertEquals(TrashState.RESTORED, restored.state)
+        assertTrue(restored.isRestored)
+
+        assertEquals(3, userVersion(db))
     }
 
     @Test
     fun semanticTablesExistAndWorkAfterUpgrade() = runBlocking {
         val name = "migration-semantic.db"
-        createVersionOneDatabase(name)
+        createDatabase(name, version = 1)
 
         val db = open(name)
         val dao = db.semanticDao()
@@ -90,12 +109,12 @@ class MigrationTest {
     }
 
     @Test
-    fun freshInstallCreatesUsableVersionTwoDatabase() = runBlocking {
+    fun freshInstallCreatesUsableDatabase() = runBlocking {
         val name = "migration-fresh.db"
         context.deleteDatabase(name)
 
         val db = open(name)
-        assertEquals(2, userVersion(db))
+        assertEquals(3, userVersion(db))
         assertEquals(0, db.semanticDao().count())
 
         val id = db.fileDao().insert(
@@ -127,15 +146,15 @@ class MigrationTest {
             }
 
     /**
-     * Recreates the exact version-1 tables and indices from `1.json`, then seeds
-     * the rows a real user would have.
+     * Recreates the exact tables and indices of the given exported schema, then
+     * seeds the rows a real user would have at that version.
      */
-    private fun createVersionOneDatabase(name: String) {
+    private fun createDatabase(name: String, version: Int) {
         context.deleteDatabase(name)
         val path = context.getDatabasePath(name)
         path.parentFile?.mkdirs()
 
-        val schema = readSchema()
+        val schema = readSchema(version)
         val raw = SQLiteDatabase.openOrCreateDatabase(path, null)
         try {
             val entities = schema.getJSONArray("entities")
@@ -176,17 +195,30 @@ class MigrationTest {
                      'gone.zip', 999, 'application/zip', 950, 940, 7, 0, NULL, 0, NULL)
                 """.trimIndent()
             )
+            if (version >= 2) {
+                raw.execSQL(
+                    """
+                    INSERT INTO trash_entries
+                        (id, originalPath, trashPath, name, sizeBytes, mimeType,
+                         trashedAt, originalLastModified, scanSessionId,
+                         isRestored, restoredAt, isPurged, purgedAt)
+                    VALUES
+                        (2, '/sdcard/Download/back.zip', '/sdcard/Android/media/ir.jaroo/trash/back.zip',
+                         'back.zip', 50, NULL, 950, 940, NULL, 1, 960, 0, NULL)
+                    """.trimIndent()
+                )
+            }
 
-            raw.version = 1
+            raw.version = version
         } finally {
             raw.close()
         }
     }
 
-    private fun readSchema(): JSONObject {
+    private fun readSchema(version: Int): JSONObject {
         val stream = javaClass.classLoader!!
-            .getResourceAsStream("ir.jaroo.data.db.JarooDatabase/1.json")
-            ?: error("exported schema 1.json is missing from the test classpath")
+            .getResourceAsStream("ir.jaroo.data.db.JarooDatabase/$version.json")
+            ?: error("exported schema $version.json is missing from the test classpath")
         val text = stream.bufferedReader().use { it.readText() }
         return JSONObject(text).getJSONObject("database")
     }
