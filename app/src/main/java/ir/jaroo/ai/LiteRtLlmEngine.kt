@@ -1,6 +1,7 @@
 package ir.jaroo.ai
 
 import android.os.SystemClock
+import android.util.Log
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.Conversation
@@ -10,6 +11,7 @@ import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.MessageCallback
 import com.google.ai.edge.litertlm.SamplerConfig
+import com.google.ai.edge.litertlm.ThinkingConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -22,17 +24,25 @@ import java.util.concurrent.atomic.AtomicReference
 /**
  * Real on-device engine backed by LiteRT-LM.
  *
- * Loads the model on the GPU when the device supports it and falls back to the
- * CPU otherwise. Each generation gets a fresh conversation so sampling params
- * can change between turns; the conversation is closed as soon as the stream
- * ends or is cancelled.
+ * Loading is deliberately defensive: the GPU backend is tried first, then the
+ * CPU, then the CPU with the model's own defaults, and every failure keeps its
+ * reason in [lastError] so the UI can show what actually went wrong instead of
+ * silently falling back to rule-based answers.
  */
 class LiteRtLlmEngine(
     private val threadCount: Int = 4,
     private val maxNumTokens: Int = 4096,
     private val enableVision: Boolean = false,
-    private val log: (String) -> Unit = {}
+    private val thinkingEnabled: Boolean = false,
+    private val log: (String) -> Unit = { Log.d(TAG, it) }
 ) : LlmEngine {
+
+    private data class Plan(
+        val label: String,
+        val backend: Backend,
+        val capTokens: Boolean,
+        val vision: Boolean = false
+    )
 
     private var engine: Engine? = null
     private val activeConversation = AtomicReference<Conversation?>(null)
@@ -43,48 +53,77 @@ class LiteRtLlmEngine(
     override var modelId: String = ""
         private set
 
+    /** Human-readable reason the last load attempt failed, or null. */
+    var lastError: String? = null
+        private set
+
+    /** Which backend actually came up (GPU, CPU, …). */
+    var backendName: String? = null
+        private set
+
     override suspend fun load(modelPath: String): Boolean = withContext(Dispatchers.IO) {
         unload()
+        lastError = null
+        backendName = null
 
-        if (!File(modelPath).isFile) {
-            log("model file missing: $modelPath")
+        val file = File(modelPath)
+        if (!file.isFile || file.length() == 0L) {
+            lastError = "فایل مدل پیدا نشد یا خالی است: ${file.name}"
             return@withContext false
         }
 
-        val loaded = tryInit(modelPath, gpu = true) ?: tryInit(modelPath, gpu = false)
-        if (loaded == null) {
-            log("engine initialization failed for $modelPath")
-            return@withContext false
+        val failures = mutableListOf<String>()
+        val plans = listOf(
+            Plan("GPU", Backend.GPU(), capTokens = true),
+            // Gemma 4-class bundles carry vision/audio executors; some builds refuse
+            // to initialize without a vision backend even for text-only use.
+            Plan("GPU+vision", Backend.GPU(), capTokens = true, vision = true),
+            Plan("CPU", Backend.CPU(threadCount = threadCount), capTokens = true),
+            Plan("CPU-default", Backend.CPU(threadCount = threadCount), capTokens = false)
+        )
+
+        for (plan in plans) {
+            val created = tryInit(modelPath, plan, failures)
+            if (created != null) {
+                engine = created
+                isLoaded = true
+                modelId = file.nameWithoutExtension
+                backendName = plan.label
+                log("model ready on ${plan.label}")
+                return@withContext true
+            }
         }
 
-        engine = loaded
-        isLoaded = true
-        modelId = File(modelPath).nameWithoutExtension
-        true
+        lastError = failures.joinToString(" | ").ifBlank { "راه‌اندازی موتور ناموفق بود" }
+        log("all init attempts failed: $lastError")
+        false
     }
 
-    private fun tryInit(modelPath: String, gpu: Boolean): Engine? = try {
-        val backend = if (gpu) Backend.GPU() else Backend.CPU(threadCount = threadCount)
-        val config = EngineConfig(
-            modelPath = modelPath,
-            backend = backend,
-            visionBackend = if (enableVision) backend else null,
-            maxNumTokens = maxNumTokens,
-            cacheDir = File(modelPath).parent
-        )
-        val created = Engine(config)
-        created.initialize()
-        log("engine ready on ${backend.name}")
-        created
-    } catch (t: Throwable) {
-        log("engine init failed on ${if (gpu) "GPU" else "CPU"}: ${t.message}")
-        null
+    private fun tryInit(modelPath: String, plan: Plan, failures: MutableList<String>): Engine? {
+        var created: Engine? = null
+        return try {
+            val config = EngineConfig(
+                modelPath = modelPath,
+                backend = plan.backend,
+                visionBackend = if (enableVision || plan.vision) plan.backend else null,
+                maxNumTokens = if (plan.capTokens) maxNumTokens else null,
+                cacheDir = null
+            )
+            created = Engine(config)
+            created.initialize()
+            created
+        } catch (t: Throwable) {
+            failures += "${plan.label}: ${t.javaClass.simpleName}${t.message?.let { " — $it" } ?: ""}"
+            log("init failed on ${plan.label}: ${t.message}")
+            runCatching { created?.close() }
+            null
+        }
     }
 
     override fun generate(prompt: String, params: GenParams): Flow<GenEvent> = callbackFlow {
         val current = engine
         if (current == null || !isLoaded) {
-            trySend(GenEvent.Error("مدل بارگذاری نشده است."))
+            trySend(GenEvent.Error(lastError ?: "مدل بارگذاری نشده است."))
             close()
             return@callbackFlow
         }
@@ -98,11 +137,14 @@ class LiteRtLlmEngine(
                         topP = params.topP.toDouble().coerceIn(0.0, 1.0),
                         temperature = params.temperature.toDouble().coerceAtLeast(0.0)
                     ),
-                    maxOutputToken = params.maxTokens.takeIf { it > 0 }
+                    maxOutputToken = params.maxTokens.takeIf { it > 0 },
+                    // Gemma 4 defaults to a reasoning pass; for storage Q&A that
+                    // burns the whole token budget before any visible answer.
+                    thinkingConfig = ThinkingConfig(enableThinking = thinkingEnabled)
                 )
             )
         } catch (t: Throwable) {
-            trySend(GenEvent.Error(t.message ?: "ساخت گفتگو ناموفق بود"))
+            trySend(GenEvent.Error("ساخت گفتگو ناموفق بود: ${t.message}"))
             close()
             return@callbackFlow
         }
@@ -117,7 +159,7 @@ class LiteRtLlmEngine(
                 message = Message.user(prompt),
                 callback = object : MessageCallback {
                     override fun onMessage(message: Message) {
-                        val text = message.toString()
+                        val text = message.visibleText()
                         if (text.isEmpty()) return
                         if (firstTokenAt == 0L) firstTokenAt = SystemClock.elapsedRealtime()
                         chars += text.length
@@ -126,16 +168,24 @@ class LiteRtLlmEngine(
 
                     override fun onDone() {
                         val endedAt = SystemClock.elapsedRealtime()
-                        trySend(
-                            GenEvent.Done(
-                                GenerationMetrics.stats(
-                                    startedAtMs = startedAt,
-                                    firstTokenAtMs = firstTokenAt,
-                                    endedAtMs = endedAt,
-                                    chars = chars
+                        if (chars == 0) {
+                            trySend(
+                                GenEvent.Error(
+                                    "مدل پاسخی تولید نکرد (backend: ${backendName ?: "?"})."
                                 )
                             )
-                        )
+                        } else {
+                            trySend(
+                                GenEvent.Done(
+                                    GenerationMetrics.stats(
+                                        startedAtMs = startedAt,
+                                        firstTokenAtMs = firstTokenAt,
+                                        endedAtMs = endedAt,
+                                        chars = chars
+                                    )
+                                )
+                            )
+                        }
                         close()
                     }
 
@@ -143,7 +193,11 @@ class LiteRtLlmEngine(
                         if (throwable is CancellationException) {
                             close()
                         } else {
-                            trySend(GenEvent.Error(throwable.message ?: "خطای مدل"))
+                            trySend(
+                                GenEvent.Error(
+                                    "خطای مدل: ${throwable.javaClass.simpleName} — ${throwable.message}"
+                                )
+                            )
                             close()
                         }
                     }
@@ -151,7 +205,7 @@ class LiteRtLlmEngine(
                 maxOutputToken = params.maxTokens.takeIf { it > 0 }
             )
         } catch (t: Throwable) {
-            trySend(GenEvent.Error(t.message ?: "تولید پاسخ ناموفق بود"))
+            trySend(GenEvent.Error("تولید پاسخ ناموفق بود: ${t.message}"))
             close()
         }
 
@@ -172,5 +226,23 @@ class LiteRtLlmEngine(
         engine = null
         isLoaded = false
         modelId = ""
+        backendName = null
+    }
+
+    /**
+     * LiteRT-LM streams either plain content or named channels (for example a
+     * thinking channel). Prefer the visible content and skip reasoning text so
+     * the UI never shows an empty bubble for a model that did answer.
+     */
+    private fun Message.visibleText(): String {
+        val direct = toString()
+        if (direct.isNotBlank()) return direct
+        return channels.entries
+            .filterNot { it.key.contains("think", ignoreCase = true) }
+            .joinToString("") { it.value }
+    }
+
+    private companion object {
+        const val TAG = "JarooLlm"
     }
 }

@@ -141,6 +141,53 @@ class ModelsViewModel(application: Application) : AndroidViewModel(application) 
         _state.value = _state.value.copy(message = null)
     }
 
+    /**
+     * Loads the model in a throwaway engine and asks one short question. This is
+     * the on-device diagnostic: if loading or generation fails, the exact reason
+     * (normally the native exception) lands in the message card.
+     */
+    fun testModel(info: ModelInfo) {
+        val key = "test:${info.id}"
+        if (jobs[key]?.isActive == true) return
+        jobs[key] = viewModelScope.launch {
+            _state.value = _state.value.copy(message = "در حال آزمایش «${info.displayName}»…")
+            val engine = ir.jaroo.ai.LiteRtLlmEngine()
+            try {
+                if (!engine.load(store.file(info).absolutePath)) {
+                    _state.value = _state.value.copy(
+                        message = "آزمایش ناموفق — ${engine.lastError ?: "موتور بالا نیامد"}"
+                    )
+                    return@launch
+                }
+
+                val answer = StringBuilder()
+                var failure: String? = null
+                engine.generate(
+                    "سلام! در یک جمله بگو چه کاری می‌توانی انجام دهی.",
+                    ir.jaroo.ai.GenParams(maxTokens = 64)
+                ).collect { event ->
+                    when (event) {
+                        is ir.jaroo.ai.GenEvent.Token -> answer.append(event.text)
+                        is ir.jaroo.ai.GenEvent.Error -> failure = event.message
+                        is ir.jaroo.ai.GenEvent.Done -> Unit
+                    }
+                }
+
+                _state.value = _state.value.copy(
+                    message = when {
+                        failure != null -> "خطای مدل — $failure"
+                        answer.isBlank() -> "مدل پاسخ نداد."
+                        else -> "آزمایش موفق (${engine.backendName}) — ${answer.toString().take(160)}"
+                    }
+                )
+            } catch (t: Throwable) {
+                _state.value = _state.value.copy(message = "آزمایش ناموفق — ${t.message}")
+            } finally {
+                engine.unload()
+            }
+        }
+    }
+
     private fun update(id: String, block: (ModelRow) -> ModelRow) {
         _state.value = _state.value.copy(
             rows = _state.value.rows.map { if (it.info.id == id) block(it) else it }

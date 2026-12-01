@@ -34,7 +34,8 @@ data class ChatEntry(
     val text: String,
     val id: Long = System.nanoTime(),
     val stats: GenStats? = null,
-    val pending: Boolean = false
+    val pending: Boolean = false,
+    val fallback: Boolean = false
 ) {
     enum class Role { USER, ASSISTANT }
 }
@@ -43,7 +44,7 @@ data class ChatParams(
     val temperature: Float = 0.8f,
     val topK: Int = 40,
     val topP: Float = 0.95f,
-    val maxTokens: Int = 512
+    val maxTokens: Int = 1024
 )
 
 data class ChatUiState(
@@ -76,6 +77,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val _state = MutableStateFlow(ChatUiState())
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
 
+    private var loadedModelId: String? = null
+
     init {
         viewModelScope.launch {
             val saved = runCatching { chatRepo.messages().first() }.getOrDefault(emptyList())
@@ -90,34 +93,41 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 messages = history.ifEmpty { listOf(greeting()) }
             )
         }
-        loadModel()
+        refreshModel()
     }
 
-    fun refreshModel() = loadModel()
+    fun refreshModel() {
+        viewModelScope.launch { ensureModelLoaded(force = false) }
+    }
 
-    private fun loadModel() {
-        viewModelScope.launch {
-            _state.value = _state.value.copy(loadingModel = true)
-            val info = runCatching {
-                store.activeModel() ?: store.installed().firstOrNull()
-            }.getOrNull()
+    private suspend fun ensureModelLoaded(force: Boolean): Boolean {
+        val info = runCatching {
+            store.activeModel() ?: store.installed().firstOrNull()
+        }.getOrNull()
 
-            if (info == null) {
-                _state.value = _state.value.copy(loadingModel = false, modelReady = false)
-                return@launch
-            }
-
-            val ok = runCatching {
-                engine.load(store.file(info).absolutePath)
-            }.getOrDefault(false)
-
-            _state.value = _state.value.copy(
-                loadingModel = false,
-                modelReady = ok,
-                modelName = if (ok) info.displayName else null,
-                error = if (ok) null else "بارگذاری «${info.displayName}» ناموفق بود."
-            )
+        if (info == null) {
+            loadedModelId = null
+            _state.value = _state.value.copy(loadingModel = false, modelReady = false)
+            return false
         }
+
+        if (!force && engine.isLoaded && loadedModelId == info.id) return true
+
+        _state.value = _state.value.copy(loadingModel = true, error = null)
+        val file = store.file(info)
+        val ok = runCatching { engine.load(file.absolutePath) }.getOrDefault(false)
+        val reason = (engine as? LiteRtLlmEngine)?.lastError
+        loadedModelId = if (ok) info.id else null
+
+        _state.value = _state.value.copy(
+            loadingModel = false,
+            modelReady = ok,
+            modelName = if (ok) info.displayName else null,
+            error = if (ok) null else {
+                "بارگذاری «${info.displayName}» ناموفق بود. $reason"
+            }
+        )
+        return ok
     }
 
     fun onInputChange(value: String) {
@@ -171,6 +181,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             try {
+                if (!engine.isLoaded) {
+                    ensureModelLoaded(force = true)
+                }
                 val summary = withContext(Dispatchers.IO) {
                     runCatching { contextBuilder.buildSummary() }.getOrNull()
                 }
@@ -242,7 +255,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         val answer = runCatching { AnswerComposer.compose(question, summary) }
             .getOrElse { "فعلاً نمی‌توانم پاسخ بدهم." }
-        append(assistantId, answer)
+        append(assistantId, answer, fallback = true)
     }
 
     fun stop() {
@@ -255,10 +268,18 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         send()
     }
 
-    private fun append(id: Long, chunk: String) {
+    private fun append(id: Long, chunk: String, fallback: Boolean = false) {
         _state.value = _state.value.copy(
             messages = _state.value.messages.map { entry ->
-                if (entry.id == id) entry.copy(text = entry.text + chunk, pending = false) else entry
+                if (entry.id == id) {
+                    entry.copy(
+                        text = entry.text + chunk,
+                        pending = false,
+                        fallback = entry.fallback || fallback
+                    )
+                } else {
+                    entry
+                }
             }
         )
     }

@@ -74,7 +74,11 @@ fun ModelsScreen() {
                         modifier = Modifier.fillMaxWidth().padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(message, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        Text(
+                            message,
+                            fontSize = 13.sp,
+                            modifier = Modifier.weight(1f)
+                        )
                         TextButton(onClick = { vm.clearMessage() }) { Text("باشه") }
                     }
                 }
@@ -88,6 +92,7 @@ fun ModelsScreen() {
                 onCancel = { vm.cancelDownload(row.info) },
                 onActivate = { vm.activate(row.info) },
                 onDelete = { vm.delete(row.info) },
+                onTest = { vm.testModel(row.info) },
                 onOpenPage = {
                     runCatching {
                         context.startActivity(
@@ -124,6 +129,7 @@ private fun ModelCard(
     onCancel: () -> Unit,
     onActivate: () -> Unit,
     onDelete: () -> Unit,
+    onTest: () -> Unit,
     onOpenPage: () -> Unit
 ) {
     val info: ModelInfo = row.info
@@ -188,6 +194,7 @@ private fun ModelCard(
                         if (!row.active) {
                             Button(onClick = onActivate) { Text("فعال‌سازی") }
                         }
+                        OutlinedButton(onClick = onTest) { Text("آزمایش") }
                         OutlinedButton(onClick = onDelete) { Text("حذف") }
                     }
                 }

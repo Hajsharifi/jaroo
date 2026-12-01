@@ -48,6 +48,8 @@ fun ChatScreen() {
     val state by vm.state.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
 
+    LaunchedEffect(Unit) { vm.refreshModel() }
+
     LaunchedEffect(state.messages.size, state.messages.lastOrNull()?.text) {
         if (state.messages.isNotEmpty()) {
             listState.animateScrollToItem(state.messages.lastIndex)
@@ -87,12 +89,26 @@ fun ChatScreen() {
         }
 
         state.error?.let { error ->
-            Text(
-                error,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.error
-            )
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer
+                )
+            ) {
+                Column(Modifier.padding(10.dp)) {
+                    Text(
+                        "مدل فعال نیست",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                    Text(
+                        error,
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                }
+            }
         }
 
         Column(
@@ -232,6 +248,14 @@ private fun MessageBubble(message: ChatEntry) {
                             "${stats.tokenCount.toString().toPersianDigits()} توکن",
                         fontSize = 10.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (message.fallback && !isUser) {
+                    Spacer(Modifier.size(6.dp))
+                    Text(
+                        "پاسخ قاعده‌محور — مدل فعال نیست",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.tertiary
                     )
                 }
             }
