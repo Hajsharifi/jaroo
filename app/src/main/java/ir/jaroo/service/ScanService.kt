@@ -138,6 +138,11 @@ class ScanService : Service() {
                 }
 
                 finish(result.filesSeen, result.bytesScanned, null)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // A coroutine cancel is not a scan failure: save the pause point
+                // and let the cancellation propagate.
+                lastSnapshot?.let { publish(it.copy(paused = true), progressStore, force = true) }
+                throw e
             } catch (t: Throwable) {
                 finish(0, 0, t.message)
             } finally {
@@ -148,7 +153,9 @@ class ScanService : Service() {
 
     private suspend fun resumableSessionId(scanRepo: ScanRepository): Long {
         val latest = scanRepo.getLatestSession()
-        return if (latest != null && !latest.isCompleted && !latest.isCancelled) {
+        // A cancelled or paused session is still resumable: its rows let the
+        // next pass reuse hashes instead of hashing the whole gallery again.
+        return if (latest != null && !latest.isCompleted) {
             latest.id
         } else {
             scanRepo.createSession(ScanSession(startedAt = System.currentTimeMillis()))

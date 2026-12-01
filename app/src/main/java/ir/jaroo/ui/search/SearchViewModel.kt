@@ -19,8 +19,10 @@ import ir.jaroo.search.SearchRanker
 import ir.jaroo.search.SemanticIndexer
 import ir.jaroo.trash.AndroidMediaStoreNotifier
 import ir.jaroo.trash.TrashManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -105,50 +107,73 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         indexJob = viewModelScope.launch {
-            _state.update {
-                it.copy(busy = true, message = null, index = IndexProgress(state = IndexState.RUNNING))
-            }
+            var cancelled = false
+            try {
+                _state.update {
+                    it.copy(busy = true, message = null, index = IndexProgress(state = IndexState.RUNNING))
+                }
 
-            // The chat model has to go: both together do not fit in memory.
-            val chatWasLoaded = EngineProvider.engine.isLoaded
-            val loaded = EmbeddingProvider.ensureLoaded(modelFile(info).absolutePath)
-            if (!loaded) {
+                // The chat model has to go: both together do not fit in memory.
+                val chatWasLoaded = EngineProvider.engine.isLoaded
+                val loaded = EmbeddingProvider.ensureLoaded(modelFile(info).absolutePath)
+                if (!loaded) {
+                    _state.update {
+                        it.copy(
+                            busy = false,
+                            index = IndexProgress(state = IndexState.ERROR),
+                            message = "مدل جست‌وجو بالا نیامد — ${embedding.lastError ?: "دلیل نامشخص"}"
+                        )
+                    }
+                    return@launch
+                }
+
+                if (chatWasLoaded) {
+                    _state.update {
+                        it.copy(message = "برای آزادسازی حافظه، مدل چت بسته شد؛ با برگشت به چت دوباره بار می‌شود.")
+                    }
+                }
+
+                val summary = indexer.run(
+                    modelId = info.id,
+                    dimension = EMBEDDING_DIM,
+                    onProgress = { progress ->
+                        _state.update { it.copy(index = progress) }
+                    }
+                )
+
+                val count = withContext(Dispatchers.IO) { semanticDao.count() }
                 _state.update {
                     it.copy(
                         busy = false,
-                        index = IndexProgress(state = IndexState.ERROR),
-                        message = "مدل جست‌وجو بالا نیامد — ${embedding.lastError ?: "دلیل نامشخص"}"
+                        indexedCount = count,
+                        modelLoaded = embedding.isLoaded,
+                        message = when {
+                            summary.cancelled -> "ایندکس متوقف شد؛ هر وقت خواستی ادامه بده."
+                            summary.lastError != null && summary.added == 0 -> summary.lastError
+                            else -> "ایندکس آماده است."
+                        }
                     )
                 }
-                return@launch
-            }
-
-            if (chatWasLoaded) {
-                _state.update {
-                    it.copy(message = "برای آزادسازی حافظه، مدل چت بسته شد؛ با برگشت به چت دوباره بار می‌شود.")
-                }
-            }
-
-            val summary = indexer.run(
-                modelId = info.id,
-                dimension = EMBEDDING_DIM,
-                onProgress = { progress ->
-                    _state.update { it.copy(index = progress) }
-                }
-            )
-
-            val count = withContext(Dispatchers.IO) { semanticDao.count() }
-            _state.update {
-                it.copy(
-                    busy = false,
-                    indexedCount = count,
-                    modelLoaded = embedding.isLoaded,
-                    message = when {
-                        summary.cancelled -> "ایندکس متوقف شد؛ هر وقت خواستی ادامه بده."
-                        summary.lastError != null && summary.added == 0 -> summary.lastError
-                        else -> "ایندکس آماده است."
+            } catch (e: CancellationException) {
+                cancelled = true
+                throw e
+            } finally {
+                if (cancelled) {
+                    // Reading the count must survive the cancelled context.
+                    val count = withContext(NonCancellable + Dispatchers.IO) {
+                        runCatching { semanticDao.count() }
+                            .getOrDefault(_state.value.indexedCount)
                     }
-                )
+                    _state.update {
+                        it.copy(
+                            busy = false,
+                            indexedCount = count,
+                            modelLoaded = embedding.isLoaded,
+                            index = it.index.copy(state = IndexState.PAUSED),
+                            message = "ایندکس متوقف شد؛ هر وقت خواستی ادامه بده."
+                        )
+                    }
+                }
             }
         }
     }
@@ -215,7 +240,13 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
 
     fun moveToTrash(result: RankedResult) {
         viewModelScope.launch {
-            val file = withContext(Dispatchers.IO) { fileRepo.getFileById(result.item.fileId) }
+            val file = withContext(Dispatchers.IO) {
+                // Vectors remember the id from the scan that indexed them. After a
+                // rescan those ids are gone, so resolve by path in the latest one.
+                val latest = scanRepo.getLatestSession()
+                latest?.let { fileRepo.getFileByPathAndSession(result.item.path, it.id) }
+                    ?: fileRepo.getFileById(result.item.fileId)
+            }
             if (file == null) {
                 _state.update { it.copy(message = "این فایل دیگر در فهرست اسکن نیست.") }
                 return@launch

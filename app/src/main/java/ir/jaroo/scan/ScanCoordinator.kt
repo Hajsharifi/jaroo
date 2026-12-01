@@ -6,6 +6,8 @@ import ir.jaroo.data.db.entity.ScannedFile
 import ir.jaroo.data.repo.FileRepository
 import ir.jaroo.data.repo.ScanRepository
 import ir.jaroo.scan.detect.DefaultFileHasherWrapper
+import ir.jaroo.scan.hash.HashCancelledException
+import kotlin.coroutines.cancellation.CancellationException
 import ir.jaroo.scan.detect.ExactDuplicateDetector
 import ir.jaroo.scan.detect.FileCategory
 import ir.jaroo.scan.detect.FileHasherWrapper
@@ -81,6 +83,7 @@ class ScanCoordinator(
             val meta = try {
                 if (unchanged) stored?.toFileMeta() else readMetadata(raw)
             } catch (t: Throwable) {
+                if (t is CancellationException) throw t
                 errors++
                 null
             }
@@ -89,7 +92,9 @@ class ScanCoordinator(
                 raw = raw,
                 meta = meta,
                 id = stored?.id,
-                unchanged = unchanged
+                unchanged = unchanged,
+                blurScore = stored?.blurScore,
+                createdAt = stored?.createdAt
             )
 
             filesSeen++
@@ -110,15 +115,21 @@ class ScanCoordinator(
             }
         }
 
-        val hashed = hashCollected(
-            collected = collected,
-            existing = existing,
-            totalFiles = totalFiles,
-            filesSeen = filesSeen,
-            bytesScanned = bytesScanned,
-            onError = { errors++ },
-            onProgress = { snapshot -> onProgress(snapshot) }
-        )
+        val hashed = try {
+            hashCollected(
+                collected = collected,
+                existing = existing,
+                totalFiles = totalFiles,
+                filesSeen = filesSeen,
+                bytesScanned = bytesScanned,
+                onError = { errors++ },
+                onProgress = { snapshot -> onProgress(snapshot) }
+            )
+        } catch (e: HashCancelledException) {
+            // Stopped mid-file by a pause or cancel; keep what was read so far.
+            cancelled = true
+            collected
+        }
 
         onProgress(
             ScanProgressCalculator.at(
@@ -134,6 +145,7 @@ class ScanCoordinator(
                 minSizeBytes = config.minFileSizeBytes
             )
         } catch (t: Throwable) {
+            if (t is CancellationException) throw t
             errors++
             emptyList()
         }
@@ -149,6 +161,7 @@ class ScanCoordinator(
                 .flatMap { it }
                 .toSet()
         } catch (t: Throwable) {
+            if (t is CancellationException) throw t
             errors++
             emptySet()
         }
@@ -184,9 +197,12 @@ class ScanCoordinator(
             }
         }
 
-        // Mark files that no longer exist on disk.
-        val missingIds = existing.filterKeys { it !in seenPaths }.values.map { it.id }
-        missingIds.forEach { fileRepository.markFileDeleted(it, clock()) }
+        // Mark files that no longer exist on disk. Never on a cancelled or
+        // paused pass: the files it did not reach are not missing.
+        if (!cancelled) {
+            val missingIds = existing.filterKeys { it !in seenPaths }.values.map { it.id }
+            missingIds.forEach { fileRepository.markFileDeleted(it, clock()) }
+        }
 
         // Replace duplicate groups for this session.
         scanRepository.deleteDuplicateGroupsBySession(sessionId)
@@ -272,6 +288,7 @@ class ScanCoordinator(
         var bytesDone = 0L
 
         return collected.mapIndexed { index, item ->
+            if (isCancelled()) throw HashCancelledException()
             val stored = existing[item.raw.path]
             val reused = item.unchanged && stored?.hashFull != null && stored.hashPrefix != null
             val isImage = item.meta?.mimeType?.startsWith("image/") == true
@@ -285,11 +302,14 @@ class ScanCoordinator(
                 try {
                     val file = File(item.raw.path)
                     item.copy(
-                        hashPrefix = hasher.partialHash(file),
-                        hashFull = hasher.fullHash(file),
+                        hashPrefix = hasher.partialHash(file, isCancelled),
+                        hashFull = hasher.fullHash(file, isCancelled),
                         perceptualHash = if (isImage) imageHashes.perceptualHash(item.raw.path) else null
                     )
+                } catch (e: HashCancelledException) {
+                    throw e
                 } catch (t: Throwable) {
+                    if (t is CancellationException) throw t
                     onError()
                     item
                 }
@@ -342,7 +362,10 @@ class ScanCoordinator(
             hashPrefix = item.hashPrefix,
             hashFull = item.hashFull,
             perceptualHash = item.perceptualHash,
-            scanSessionId = sessionId
+            blurScore = item.blurScore,
+            scanSessionId = sessionId,
+            createdAt = item.createdAt ?: clock(),
+            updatedAt = clock()
         )
 
         val fileId = if (item.id == null) {
@@ -410,7 +433,10 @@ class ScanCoordinator(
         val unchanged: Boolean,
         val hashFull: String? = null,
         val hashPrefix: String? = null,
-        val perceptualHash: Long? = null
+        val perceptualHash: Long? = null,
+        /** Carried through so a rescan does not erase computed metadata. */
+        val blurScore: Double? = null,
+        val createdAt: Long? = null
     )
 
     companion object {

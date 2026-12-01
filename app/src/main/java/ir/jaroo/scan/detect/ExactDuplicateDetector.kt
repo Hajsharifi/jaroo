@@ -73,9 +73,21 @@ class ExactDuplicateDetector(
 interface FileHasherWrapper {
     fun partialHash(file: File): String
     fun fullHash(file: File): String
+
+    /**
+     * Cancellable variants. The default ignores cancellation so existing test
+     * doubles keep working; the real wrapper honours it mid-file.
+     */
+    fun partialHash(file: File, isCancelled: () -> Boolean): String = partialHash(file)
+    fun fullHash(file: File, isCancelled: () -> Boolean): String = fullHash(file)
 }
 
 object DefaultFileHasherWrapper : FileHasherWrapper {
     override fun partialHash(file: File): String = FileHasher.partialHash(file)
     override fun fullHash(file: File): String = FileHasher.fullHash(file)
+    override fun partialHash(file: File, isCancelled: () -> Boolean): String =
+        FileHasher.partialHash(file, isCancelled = isCancelled)
+
+    override fun fullHash(file: File, isCancelled: () -> Boolean): String =
+        FileHasher.fullHash(file, isCancelled = isCancelled)
 }

@@ -13,17 +13,24 @@ object FileHasher {
      * Hash of the first [bytes] bytes of [file]. Cheap first pass used to split
      * same-size candidates before computing a full hash.
      */
-    fun partialHash(file: File, bytes: Long = DEFAULT_PARTIAL_BYTES.toLong()): String =
-        file.inputStream().use { it.digestFirst(bytes) }
+    fun partialHash(
+        file: File,
+        bytes: Long = DEFAULT_PARTIAL_BYTES.toLong(),
+        isCancelled: () -> Boolean = { false }
+    ): String = file.inputStream().use { it.digestFirst(bytes, isCancelled) }
 
     /** Full SHA-256 of the file contents. */
-    fun fullHash(file: File): String = file.inputStream().use { it.digestAll() }
+    fun fullHash(
+        file: File,
+        isCancelled: () -> Boolean = { false }
+    ): String = file.inputStream().use { it.digestAll(isCancelled) }
 
-    private fun InputStream.digestFirst(limit: Long): String {
+    private fun InputStream.digestFirst(limit: Long, isCancelled: () -> Boolean): String {
         val digest = MessageDigest.getInstance("SHA-256")
         val buffer = ByteArray(64 * 1024)
         var remaining = limit
         while (remaining > 0) {
+            if (isCancelled()) throw HashCancelledException()
             val toRead = minOf(buffer.size.toLong(), remaining).toInt()
             val read = read(buffer, 0, toRead)
             if (read <= 0) break
@@ -33,10 +40,11 @@ object FileHasher {
         return digest.digest().toHex()
     }
 
-    private fun InputStream.digestAll(): String {
+    private fun InputStream.digestAll(isCancelled: () -> Boolean): String {
         val digest = MessageDigest.getInstance("SHA-256")
         val buffer = ByteArray(64 * 1024)
         while (true) {
+            if (isCancelled()) throw HashCancelledException()
             val read = read(buffer)
             if (read <= 0) break
             digest.update(buffer, 0, read)

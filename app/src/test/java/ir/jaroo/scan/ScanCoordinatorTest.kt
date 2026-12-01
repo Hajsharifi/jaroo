@@ -84,7 +84,8 @@ class ScanCoordinatorTest {
         hasher: FileHasherWrapper = DefaultFileHasherWrapper,
         imageHashes: ir.jaroo.scan.detect.ImageHashProvider =
             ir.jaroo.scan.detect.AndroidImageHashProvider,
-        cancelled: () -> Boolean = { false }
+        cancelled: () -> Boolean = { false },
+        clock: () -> Long = System::currentTimeMillis
     ) = ScanCoordinator(
         enumerator = FileEnumerator(config),
         config = config,
@@ -94,6 +95,7 @@ class ScanCoordinatorTest {
         metadataReader = FakeMetadataReader(),
         hasher = hasher,
         imageHashes = imageHashes,
+        clock = clock,
         isCancelled = cancelled,
         progressEvery = 1
     )
@@ -238,6 +240,66 @@ class ScanCoordinatorTest {
         val stats = fileRepo.getTagStatsForSession(sessionId, listOf("DUPLICATE_NEAR"))
         assertEquals(1, stats.size)
         assertEquals(2, stats[0].count)
+    }
+
+    @Test
+    fun cancelledScanKeepsUnseenFilesVisible() = runBlocking {
+        write("DCIM/a.jpg", seed = 1)
+        write("DCIM/b.jpg", seed = 2)
+
+        coordinator().scan(sessionId)
+
+        // Second pass over the same session, cancelled after the first file.
+        var calls = 0
+        val result = coordinator(cancelled = { calls++ >= 1 }).scan(sessionId)
+
+        assertTrue(result.cancelled)
+        val visible = fileRepo.getAllFilesBySession(sessionId).count { !it.isDeleted }
+        assertEquals("files that were not reached are not missing", 2, visible)
+    }
+
+    @Test
+    fun pausedScanStopsBeforeHashingTheNextFile() = runBlocking {
+        write("DCIM/a.jpg", seed = 1)
+        write("DCIM/b.jpg", seed = 2)
+
+        var paused = false
+        val hasher = object : FileHasherWrapper {
+            private val delegate = DefaultFileHasherWrapper
+            override fun partialHash(file: File): String = delegate.partialHash(file)
+            override fun fullHash(file: File): String = delegate.fullHash(file)
+            override fun partialHash(file: File, isCancelled: () -> Boolean): String {
+                // The user hit pause the moment hashing started.
+                paused = true
+                return delegate.partialHash(file, isCancelled)
+            }
+
+            override fun fullHash(file: File, isCancelled: () -> Boolean): String =
+                delegate.fullHash(file, isCancelled)
+        }
+
+        val result = coordinator(hasher = hasher, cancelled = { paused }).scan(sessionId)
+
+        assertTrue(result.cancelled)
+        assertFalse(result.completed)
+        // The pause happened before any hash was stored, not after the pass.
+        assertTrue(fileRepo.getAllFilesBySession(sessionId).all { it.hashFull == null })
+    }
+
+    @Test
+    fun rescanDoesNotRewriteCreatedAt() = runBlocking {
+        write("DCIM/a.jpg", seed = 1)
+        var now = 1_000L
+
+        coordinator(clock = { now }).scan(sessionId)
+        val first = fileRepo.getAllFilesBySession(sessionId).single()
+
+        now = 2_000L
+        coordinator(clock = { now }).scan(sessionId)
+        val second = fileRepo.getAllFilesBySession(sessionId).single()
+
+        assertEquals("the original creation time must survive a rescan", first.createdAt, second.createdAt)
+        assertEquals(2_000L, second.updatedAt)
     }
 
     @Test

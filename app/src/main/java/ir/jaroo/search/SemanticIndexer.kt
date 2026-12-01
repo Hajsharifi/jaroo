@@ -91,12 +91,8 @@ class SemanticIndexer(
         )
 
         for (candidate in candidates) {
-            try {
-                currentCoroutineContext().ensureActive()
-            } catch (t: Throwable) {
-                cancelled = true
-                break
-            }
+            // Cancellation is the caller's decision; let it propagate.
+            currentCoroutineContext().ensureActive()
 
             if (!embedder.isReady) {
                 lastError = "موتور جست‌وجو بسته شد؛ ایندکس را دوباره شروع کن."
