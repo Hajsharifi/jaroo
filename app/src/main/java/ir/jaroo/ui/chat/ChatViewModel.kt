@@ -9,6 +9,7 @@ import ir.jaroo.ai.ChatRepository
 import ir.jaroo.ai.GenEvent
 import ir.jaroo.ai.GenParams
 import ir.jaroo.ai.GenStats
+import ir.jaroo.ai.EngineProvider
 import ir.jaroo.ai.LiteRtLlmEngine
 import ir.jaroo.ai.LlmEngine
 import ir.jaroo.ai.ModelStore
@@ -68,7 +69,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val settings by lazy { SettingsRepository(application) }
     private val store by lazy { ModelStore(File(application.filesDir, "models"), settings) }
     private val chatRepo by lazy { ChatRepository(db) }
-    private val engine: LlmEngine by lazy { LiteRtLlmEngine() }
+    private val engine: LlmEngine by lazy { EngineProvider.engine }
     private val contextBuilder by lazy {
         ScanContextBuilder(
             fileRepository = FileRepository(db),
@@ -118,7 +119,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
         _state.value = _state.value.copy(loadingModel = true, error = null)
         val file = store.file(info)
-        val ok = runCatching { engine.load(file.absolutePath) }.getOrDefault(false)
+        val ok = runCatching { EngineProvider.ensureLoaded(file.absolutePath) }.getOrDefault(false)
         val reason = (engine as? LiteRtLlmEngine)?.lastError
         loadedModelId = if (ok) info.id else null
 

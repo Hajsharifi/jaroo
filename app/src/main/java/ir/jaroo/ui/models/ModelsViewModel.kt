@@ -151,9 +151,9 @@ class ModelsViewModel(application: Application) : AndroidViewModel(application) 
         if (jobs[key]?.isActive == true) return
         jobs[key] = viewModelScope.launch {
             _state.value = _state.value.copy(message = "در حال آزمایش «${info.displayName}»…")
-            val engine = ir.jaroo.ai.LiteRtLlmEngine()
+            val engine = ir.jaroo.ai.EngineProvider.engine
             try {
-                if (!engine.load(store.file(info).absolutePath)) {
+                if (!ir.jaroo.ai.EngineProvider.ensureLoaded(store.file(info).absolutePath)) {
                     _state.value = _state.value.copy(
                         message = "آزمایش ناموفق — ${engine.lastError ?: "موتور بالا نیامد"}"
                     )
@@ -183,7 +183,7 @@ class ModelsViewModel(application: Application) : AndroidViewModel(application) 
             } catch (t: Throwable) {
                 _state.value = _state.value.copy(message = "آزمایش ناموفق — ${t.message}")
             } finally {
-                engine.unload()
+                // Keep the engine resident: it is shared with the chat screen.
             }
         }
     }

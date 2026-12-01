@@ -17,6 +17,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.CancellationException
@@ -32,9 +34,10 @@ import java.util.concurrent.atomic.AtomicReference
  */
 class LiteRtLlmEngine(
     private val threadCount: Int = 4,
-    private val maxNumTokens: Int = 4096,
+    private val maxNumTokens: Int = 2048,
     private val enableVision: Boolean = false,
     private val thinkingEnabled: Boolean = false,
+    private val allowGpu: Boolean = false,
     private val log: (String) -> Unit = { Log.d(TAG, it) }
 ) : LlmEngine {
 
@@ -65,26 +68,38 @@ class LiteRtLlmEngine(
     /** Read-only tools offered to the model for the next generations. */
     var tools: List<ToolProvider> = emptyList()
 
+    // Every native call goes through this lock: loading while another load or a
+    // generation is running used to tear the engine down underneath itself and
+    // take the whole process with it.
+    private val opMutex = Mutex()
+
     override suspend fun load(modelPath: String): Boolean = withContext(Dispatchers.IO) {
-        unload()
+        opMutex.withLock { loadLocked(modelPath) }
+    }
+
+    private suspend fun loadLocked(modelPath: String): Boolean {
         lastError = null
         backendName = null
 
         val file = File(modelPath)
+        if (isLoaded && engine != null && modelId == file.nameWithoutExtension) return true
+        unloadInternal()
         if (!file.isFile || file.length() == 0L) {
             lastError = "فایل مدل پیدا نشد یا خالی است: ${file.name}"
-            return@withContext false
+            return false
         }
 
         val failures = mutableListOf<String>()
-        val plans = listOf(
-            Plan("GPU", Backend.GPU(), capTokens = true),
-            // Gemma 4-class bundles carry vision/audio executors; some builds refuse
-            // to initialize without a vision backend even for text-only use.
-            Plan("GPU+vision", Backend.GPU(), capTokens = true, vision = true),
-            Plan("CPU", Backend.CPU(threadCount = threadCount), capTokens = true),
-            Plan("CPU-default", Backend.CPU(threadCount = threadCount), capTokens = false)
-        )
+        // GPU is opt-in: a broken GPU delegate takes the whole process down with
+        // a native crash, which no try/catch here can survive.
+        val plans = buildList {
+            if (allowGpu) {
+                add(Plan("GPU+vision", Backend.GPU(), capTokens = true, vision = true))
+                add(Plan("GPU", Backend.GPU(), capTokens = true))
+            }
+            add(Plan("CPU", Backend.CPU(threadCount = threadCount), capTokens = true))
+            add(Plan("CPU-default", Backend.CPU(threadCount = threadCount), capTokens = false))
+        }
 
         for (plan in plans) {
             val created = tryInit(modelPath, plan, failures)
@@ -94,13 +109,13 @@ class LiteRtLlmEngine(
                 modelId = file.nameWithoutExtension
                 backendName = plan.label
                 log("model ready on ${plan.label}")
-                return@withContext true
+                return true
             }
         }
 
         lastError = failures.joinToString(" | ").ifBlank { "راه‌اندازی موتور ناموفق بود" }
         log("all init attempts failed: $lastError")
-        false
+        return false
     }
 
     private fun tryInit(modelPath: String, plan: Plan, failures: MutableList<String>): Engine? {
@@ -125,8 +140,14 @@ class LiteRtLlmEngine(
     }
 
     override fun generate(prompt: String, params: GenParams): Flow<GenEvent> = callbackFlow {
+        if (!opMutex.tryLock()) {
+            trySend(GenEvent.Error("موتور مشغول است؛ چند لحظه بعد دوباره تلاش کن."))
+            close()
+            return@callbackFlow
+        }
         val current = engine
         if (current == null || !isLoaded) {
+            opMutex.unlock()
             trySend(GenEvent.Error(lastError ?: "مدل بارگذاری نشده است."))
             close()
             return@callbackFlow
@@ -152,6 +173,7 @@ class LiteRtLlmEngine(
         } catch (t: Throwable) {
             trySend(GenEvent.Error("ساخت گفتگو ناموفق بود: ${t.message}"))
             close()
+            opMutex.unlock()
             return@callbackFlow
         }
 
@@ -219,6 +241,7 @@ class LiteRtLlmEngine(
             runCatching { conversation.cancelProcess() }
             runCatching { conversation.close() }
             activeConversation.compareAndSet(conversation, null)
+            opMutex.unlock()
         }
     }
 
@@ -227,6 +250,10 @@ class LiteRtLlmEngine(
     }
 
     override fun unload() {
+        unloadInternal()
+    }
+
+    private fun unloadInternal() {
         runCatching { activeConversation.getAndSet(null)?.close() }
         runCatching { engine?.close() }
         engine = null
