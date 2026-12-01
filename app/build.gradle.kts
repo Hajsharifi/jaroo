@@ -6,6 +6,23 @@ plugins {
     id("com.google.devtools.ksp") version "2.0.0-1.0.24"
 }
 
+// Release signing comes only from the environment; nothing is hardcoded.
+// Without it the release APK is left unsigned rather than silently signed with
+// a password that lives in source control.
+val releaseKeystore = rootProject.file("keystore/release.keystore")
+val releaseStorePassword: String? = System.getenv("KEYSTORE_PASSWORD")
+val releaseKeyPassword: String? = System.getenv("KEY_PASSWORD")
+val releaseKeyAlias: String = System.getenv("KEY_ALIAS") ?: "jaroo"
+val hasReleaseSigning = releaseKeystore.isFile &&
+    !releaseStorePassword.isNullOrBlank() && !releaseKeyPassword.isNullOrBlank()
+
+if (!hasReleaseSigning) {
+    logger.warn(
+        "Jaroo: release signing is unset; assembleRelease will produce an unsigned APK. " +
+            "Set KEYSTORE_PASSWORD and KEY_PASSWORD to sign it."
+    )
+}
+
 android {
     namespace = "ir.jaroo"
     compileSdk = 36
@@ -46,11 +63,13 @@ android {
     }
 
     signingConfigs {
-        create("release") {
-            storeFile = file("../keystore/release.keystore")
-            storePassword = System.getenv("KEYSTORE_PASSWORD") ?: "jaroo-pass"
-            keyAlias = System.getenv("KEY_ALIAS") ?: "jaroo"
-            keyPassword = System.getenv("KEY_PASSWORD") ?: "jaroo-pass"
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseKeystore
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
         }
     }
 
@@ -69,7 +88,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 

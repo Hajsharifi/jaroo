@@ -19,12 +19,15 @@
 
 ## ساخت
 ```bash
-./gradlew assembleDebug      # APK دیباگ
-./gradlew assembleRelease    # APK امضاشده (نیازمند keystore/release.keystore)
+./gradlew assembleDebug      # APK دیباگ، بدون نیاز به کلید
+
+KEYSTORE_PASSWORD=... KEY_PASSWORD=... ./gradlew assembleRelease   # APK امضا‌شده
 ```
 نیازمندی‌ها: JDK 17، Android SDK 36.
 
 کلید امضا خارج از مخزن نگه داشته می‌شود (`keystore/release.keystore`، alias `jaroo`).
+رمزها فقط از متغیر محیطی خوانده می‌شوند؛ اگر تنظیم نشده باشند، `assembleRelease`
+یک APK بدون امضا می‌سازد تا هیچ رمزی در سورس ذخیره نشود.
 برای نصب روی گوشی:
 ```bash
 adb install -r app/build/outputs/apk/release/app-release.apk
