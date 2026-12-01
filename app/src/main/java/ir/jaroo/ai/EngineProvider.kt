@@ -11,7 +11,8 @@ object EngineProvider {
 
     val engine: LiteRtLlmEngine by lazy { LiteRtLlmEngine() }
 
-    suspend fun ensureLoaded(modelPath: String): Boolean {
+    suspend fun ensureLoaded(modelPath: String, vision: Boolean = false): Boolean {
+        if (vision) return engine.loadWithVision(modelPath)
         if (engine.isLoaded && engine.modelId == File(modelPath).nameWithoutExtension) return true
         return engine.load(modelPath)
     }

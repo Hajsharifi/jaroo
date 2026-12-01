@@ -11,7 +11,9 @@ data class GenParams(
     val topK: Int = 40,
     val topP: Float = 0.95f,
     val maxTokens: Int = 1024,
-    val systemPrompt: String? = null
+    val systemPrompt: String? = null,
+    /** JPEG bytes for a vision request; null for text-only generation. */
+    val image: ByteArray? = null
 )
 
 /** Measured cost of one generation. Token counts are estimated from text. */

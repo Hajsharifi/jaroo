@@ -13,24 +13,34 @@ class ChatPromptBuilderTest {
     }
 
     @Test
-    fun includesSystemContextAndQuestion() {
+    fun includesContextAndQuestion() {
         val prompt = ChatPromptBuilder.build(
-            system = "تو جارو هستی",
             context = "SUMMARY\n۱۰ فایل تکراری",
             history = emptyList(),
             question = "چی تکراری دارم؟"
         )
 
-        assertTrue(prompt.contains("تو جارو هستی"))
         assertTrue(prompt.contains("۱۰ فایل تکراری"))
         assertTrue(prompt.contains("چی تکراری دارم؟"))
         assertTrue(prompt.endsWith("ANSWER"))
     }
 
     @Test
+    fun aPlainChatQuestionCarriesNoScanData() {
+        val prompt = ChatPromptBuilder.build(
+            context = null,
+            history = emptyList(),
+            question = "یه جوک بگو"
+        )
+
+        assertFalse(prompt.contains("SUMMARY"))
+        assertFalse(prompt.contains("CATEGORIES"))
+        assertTrue(prompt.contains("یه جوک بگو"))
+    }
+
+    @Test
     fun keepsOnlyTheMostRecentTurns() {
         val prompt = ChatPromptBuilder.build(
-            system = "s",
             context = null,
             history = history,
             question = "q",
@@ -46,7 +56,6 @@ class ChatPromptBuilderTest {
     @Test
     fun flattensNewlinesInTheQuestionToKeepTheTemplateIntact() {
         val prompt = ChatPromptBuilder.build(
-            system = "s",
             context = null,
             history = emptyList(),
             question = "خط اول\nخط دوم"
@@ -58,7 +67,6 @@ class ChatPromptBuilderTest {
     @Test
     fun truncatesVeryLongTurns() {
         val prompt = ChatPromptBuilder.build(
-            system = "s",
             context = null,
             history = listOf(ChatPromptBuilder.Turn("x".repeat(5000), "y".repeat(5000))),
             question = "q"

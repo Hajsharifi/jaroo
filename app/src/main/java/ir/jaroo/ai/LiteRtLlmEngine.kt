@@ -3,6 +3,7 @@ package ir.jaroo.ai
 import android.os.SystemClock
 import android.util.Log
 import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
@@ -35,7 +36,6 @@ import java.util.concurrent.atomic.AtomicReference
 class LiteRtLlmEngine(
     private val threadCount: Int = 4,
     private val maxNumTokens: Int = 2048,
-    private val enableVision: Boolean = false,
     private val thinkingEnabled: Boolean = false,
     private val allowGpu: Boolean = false,
     private val log: (String) -> Unit = { Log.d(TAG, it) }
@@ -50,6 +50,13 @@ class LiteRtLlmEngine(
 
     private var engine: Engine? = null
     private val activeConversation = AtomicReference<Conversation?>(null)
+
+    /** Set when the next load must include an image backend. */
+    private var visionRequested = false
+
+    /** True when the resident engine actually came up with an image backend. */
+    var visionReady: Boolean = false
+        private set
 
     override var isLoaded: Boolean = false
         private set
@@ -74,15 +81,28 @@ class LiteRtLlmEngine(
     private val opMutex = Mutex()
 
     override suspend fun load(modelPath: String): Boolean = withContext(Dispatchers.IO) {
-        opMutex.withLock { loadLocked(modelPath) }
+        opMutex.withLock { loadLocked(modelPath, forceReload = false) }
     }
 
-    private suspend fun loadLocked(modelPath: String): Boolean {
+    /**
+     * Reloads the same model with an image backend. Vision costs extra memory,
+     * so it is only paid for when the user actually sends a photo.
+     */
+    suspend fun loadWithVision(modelPath: String): Boolean = withContext(Dispatchers.IO) {
+        opMutex.withLock {
+            val sameModel = isLoaded && modelId == File(modelPath).nameWithoutExtension
+            if (sameModel && visionReady) return@withLock true
+            visionRequested = true
+            loadLocked(modelPath, forceReload = true)
+        }
+    }
+
+    private suspend fun loadLocked(modelPath: String, forceReload: Boolean): Boolean {
         lastError = null
         backendName = null
 
         val file = File(modelPath)
-        if (isLoaded && engine != null && modelId == file.nameWithoutExtension) return true
+        if (!forceReload && isLoaded && engine != null && modelId == file.nameWithoutExtension) return true
         unloadInternal()
         if (!file.isFile || file.length() == 0L) {
             lastError = "فایل مدل پیدا نشد یا خالی است: ${file.name}"
@@ -94,8 +114,13 @@ class LiteRtLlmEngine(
         // a native crash, which no try/catch here can survive.
         val plans = buildList {
             if (allowGpu) {
-                add(Plan("GPU+vision", Backend.GPU(), capTokens = true, vision = true))
+                if (visionRequested) {
+                    add(Plan("GPU+vision", Backend.GPU(), capTokens = true, vision = true))
+                }
                 add(Plan("GPU", Backend.GPU(), capTokens = true))
+            }
+            if (visionRequested) {
+                add(Plan("CPU+vision", Backend.CPU(threadCount = threadCount), capTokens = true, vision = true))
             }
             add(Plan("CPU", Backend.CPU(threadCount = threadCount), capTokens = true))
             add(Plan("CPU-default", Backend.CPU(threadCount = threadCount), capTokens = false))
@@ -108,6 +133,7 @@ class LiteRtLlmEngine(
                 isLoaded = true
                 modelId = file.nameWithoutExtension
                 backendName = plan.label
+                visionReady = plan.vision
                 log("model ready on ${plan.label}")
                 return true
             }
@@ -124,8 +150,9 @@ class LiteRtLlmEngine(
             val config = EngineConfig(
                 modelPath = modelPath,
                 backend = plan.backend,
-                visionBackend = if (enableVision || plan.vision) plan.backend else null,
+                visionBackend = if (plan.vision) plan.backend else null,
                 maxNumTokens = if (plan.capTokens) maxNumTokens else null,
+                maxNumImages = if (plan.vision) 1 else null,
                 cacheDir = null
             )
             created = Engine(config)
@@ -152,6 +179,20 @@ class LiteRtLlmEngine(
             close()
             return@callbackFlow
         }
+        if (params.image != null && !visionReady) {
+            opMutex.unlock()
+            trySend(
+                GenEvent.Error(
+                    "این نسخه از مدل تصویر را نمی‌بیند. یک مدل چندمودال (مثل Gemma 4) را فعال کن."
+                )
+            )
+            close()
+            return@callbackFlow
+        }
+
+        val userMessage = params.image?.let { bytes ->
+            Message.user(Contents.of(Content.Text(prompt), Content.ImageBytes(bytes)))
+        } ?: Message.user(prompt)
 
         val conversation = try {
             current.createConversation(
@@ -184,7 +225,7 @@ class LiteRtLlmEngine(
 
         try {
             conversation.sendMessageAsync(
-                message = Message.user(prompt),
+                message = userMessage,
                 callback = object : MessageCallback {
                     override fun onMessage(message: Message) {
                         val text = message.visibleText()
@@ -250,6 +291,7 @@ class LiteRtLlmEngine(
     }
 
     override fun unload() {
+        visionRequested = false
         unloadInternal()
     }
 
@@ -260,6 +302,7 @@ class LiteRtLlmEngine(
         isLoaded = false
         modelId = ""
         backendName = null
+        visionReady = false
     }
 
     /**

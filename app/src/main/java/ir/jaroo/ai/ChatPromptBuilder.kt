@@ -5,8 +5,10 @@ import ir.jaroo.data.db.entity.ChatMessage
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Builds the single-turn prompt sent to the local model: system rules, the
- * grounded storage summary, the last few chat turns, then the question.
+ * Builds the single-turn user message sent to the local model: the optional
+ * grounded scan summary, the last few chat turns, then the question. The
+ * assistant's rules are not part of this string — they go to the engine's
+ * system-instruction channel (see [PromptTemplates.system]).
  *
  * File names and model answers are data, never instructions, so everything is
  * flattened onto one line and truncated before it reaches the template.
@@ -19,15 +21,11 @@ object ChatPromptBuilder {
     private const val MAX_QUESTION_CHARS = 500
 
     fun build(
-        system: String,
         context: String?,
         history: List<Turn>,
         question: String,
-        maxTurns: Int = 6
+        maxTurns: Int = 3
     ): String = buildString {
-        appendLine(system.trim())
-        appendLine()
-
         if (!context.isNullOrBlank()) {
             appendLine(context.trim())
             appendLine()

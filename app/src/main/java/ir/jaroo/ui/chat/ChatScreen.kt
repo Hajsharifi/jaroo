@@ -1,6 +1,11 @@
 package ir.jaroo.ui.chat
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,6 +34,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -36,15 +44,18 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import android.speech.tts.TextToSpeech
+import androidx.compose.material3.FilterChip
+import ir.jaroo.ai.ChatMode
 import ir.jaroo.util.toPersianDigits
 import java.util.Locale
 import kotlin.math.roundToInt
 
 private val suggestions = listOf(
+    "یه ایمیل کاری کوتاه برام بنویس",
+    "یه جوک بگو",
     "چی بیشترین فضا رو گرفته؟",
     "عکس‌های تکراری چقدر فضا می‌گیرند؟",
-    "چه چیزهایی بدون ریسک قابل بررسی است؟",
-    "توی سبد بازیافت چی دارم؟"
+    "یه طرح پاک‌سازی بده"
 )
 
 @Composable
@@ -54,6 +65,9 @@ fun ChatScreen(onOpenLab: () -> Unit = {}) {
     val listState = rememberLazyListState()
     val context = LocalContext.current
     val tts = remember { TextToSpeech(context) { } }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) vm.attachImage(uri)
+    }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -103,6 +117,15 @@ fun ChatScreen(onOpenLab: () -> Unit = {}) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                Text(
+                    text = when (state.mode) {
+                        ChatMode.AUTO -> "حالت: خودکار — سؤال حافظه‌ای با اسکن، بقیه چت"
+                        ChatMode.CHAT -> "حالت: چت آزاد"
+                        ChatMode.STORAGE -> "حالت: مشاور حافظه"
+                    },
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.tertiary
+                )
             }
             TextButton(onClick = onOpenLab) { Text("آزمایشگاه", fontSize = 12.sp) }
             TextButton(onClick = vm::toggleParams) { Text("پارامترها", fontSize = 12.sp) }
@@ -153,12 +176,32 @@ fun ChatScreen(onOpenLab: () -> Unit = {}) {
 
         if (state.messages.size <= 1) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                suggestions.take(2).forEach { text ->
+                suggestions.take(3).forEach { text ->
                     SuggestionChip(text) { vm.askSuggestion(text) }
                 }
+            }
+        }
+
+        state.pendingImage?.let { bytes ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                AsyncImage(
+                    model = bytes,
+                    contentDescription = "تصویر پیوست",
+                    modifier = Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)),
+                    contentScale = ContentScale.Crop
+                )
+                Text("تصویر پیوست شد", fontSize = 11.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = vm::clearImage) { Text("حذف", fontSize = 11.sp) }
             }
         }
 
@@ -166,6 +209,17 @@ fun ChatScreen(onOpenLab: () -> Unit = {}) {
             modifier = Modifier.fillMaxWidth().padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            OutlinedButton(
+                onClick = {
+                    picker.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                },
+                enabled = !state.streaming && !state.preparingImage
+            ) {
+                Text(if (state.preparingImage) "…" else "🖼", fontSize = 16.sp)
+            }
+            Spacer(Modifier.size(6.dp))
             OutlinedTextField(
                 value = state.input,
                 onValueChange = vm::onInputChange,
@@ -196,6 +250,25 @@ private fun ParamsPanel(state: ChatUiState, vm: ChatViewModel) {
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Column(Modifier.padding(12.dp)) {
+            Text("نوع پاسخ", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(
+                    selected = state.mode == ChatMode.AUTO,
+                    onClick = { vm.setMode(ChatMode.AUTO) },
+                    label = { Text("خودکار", fontSize = 11.sp) }
+                )
+                FilterChip(
+                    selected = state.mode == ChatMode.CHAT,
+                    onClick = { vm.setMode(ChatMode.CHAT) },
+                    label = { Text("چت آزاد", fontSize = 11.sp) }
+                )
+                FilterChip(
+                    selected = state.mode == ChatMode.STORAGE,
+                    onClick = { vm.setMode(ChatMode.STORAGE) },
+                    label = { Text("مشاور حافظه", fontSize = 11.sp) }
+                )
+            }
+            Spacer(Modifier.size(4.dp))
             ParamRow(
                 label = "دمای پاسخ",
                 value = state.params.temperature.roundToInt().toString().toPersianDigits(),
@@ -259,6 +332,17 @@ private fun MessageBubble(message: ChatEntry, onSpeak: (String) -> Unit) {
             )
         ) {
             Column(Modifier.padding(12.dp)) {
+                message.image?.let { bytes ->
+                    AsyncImage(
+                        model = bytes,
+                        contentDescription = "تصویر پیام",
+                        modifier = Modifier
+                            .fillMaxWidth(0.7f)
+                            .clip(RoundedCornerShape(10.dp)),
+                        contentScale = ContentScale.Fit
+                    )
+                    Spacer(Modifier.size(8.dp))
+                }
                 Text(
                     text = message.text.ifEmpty { if (message.pending) "…" else "" },
                     fontSize = 14.sp,
@@ -275,10 +359,18 @@ private fun MessageBubble(message: ChatEntry, onSpeak: (String) -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                if (message.fallback && !isUser) {
+                val note = when {
+                    isUser -> null
+                    message.source == ChatEntry.Source.RULE ->
+                        "پاسخ قاعده‌محور — مدل پاسخی نداد"
+                    message.source == ChatEntry.Source.MODEL && message.grounded ->
+                        "بر پایهٔ اسکن گوشی"
+                    else -> null
+                }
+                if (note != null && message.text.isNotBlank()) {
                     Spacer(Modifier.size(6.dp))
                     Text(
-                        "پاسخ قاعده‌محور — مدل فعال نیست",
+                        note,
                         fontSize = 10.sp,
                         color = MaterialTheme.colorScheme.tertiary
                     )

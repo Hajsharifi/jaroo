@@ -1,20 +1,24 @@
 package ir.jaroo.ui.chat
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import ir.jaroo.ai.AnswerComposer
+import ir.jaroo.ai.ChatIntent
+import ir.jaroo.ai.ChatMode
 import ir.jaroo.ai.ChatPromptBuilder
 import ir.jaroo.ai.ChatRepository
+import ir.jaroo.ai.EngineProvider
 import ir.jaroo.ai.GenEvent
 import ir.jaroo.ai.GenParams
 import ir.jaroo.ai.GenStats
-import ir.jaroo.ai.EngineProvider
 import ir.jaroo.ai.LiteRtLlmEngine
 import ir.jaroo.ai.LlmEngine
 import ir.jaroo.ai.ModelStore
 import ir.jaroo.ai.PromptTemplates
 import ir.jaroo.ai.ScanContextBuilder
+import ir.jaroo.ai.ScanSummary
 import ir.jaroo.ai.tools.StorageToolSet
 import ir.jaroo.ai.tools.StorageTools
 import com.google.ai.edge.litertlm.tool
@@ -24,6 +28,7 @@ import ir.jaroo.data.repo.ScanRepository
 import ir.jaroo.data.repo.SettingsRepository
 import ir.jaroo.data.repo.TrashRepository
 import ir.jaroo.di.DatabaseModule
+import ir.jaroo.util.ImageUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,9 +44,16 @@ data class ChatEntry(
     val id: Long = System.nanoTime(),
     val stats: GenStats? = null,
     val pending: Boolean = false,
-    val fallback: Boolean = false
+    /** Who produced this answer. Only [Source.MODEL] answers are replayed as history. */
+    val source: Source = Source.MODEL,
+    /** True when the answer was grounded in the last scan. */
+    val grounded: Boolean = false,
+    /** Photo sent with this turn, kept only in memory so the bubble can show it. */
+    val image: ByteArray? = null
 ) {
     enum class Role { USER, ASSISTANT }
+
+    enum class Source { MODEL, RULE, GREETING, ERROR }
 }
 
 data class ChatParams(
@@ -58,6 +70,9 @@ data class ChatUiState(
     val loadingModel: Boolean = false,
     val modelReady: Boolean = false,
     val modelName: String? = null,
+    val mode: ChatMode = ChatMode.AUTO,
+    val pendingImage: ByteArray? = null,
+    val preparingImage: Boolean = false,
     val showParams: Boolean = false,
     val params: ChatParams = ChatParams(),
     val error: String? = null
@@ -104,7 +119,25 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { ensureModelLoaded(force = false) }
     }
 
-    private suspend fun ensureModelLoaded(force: Boolean): Boolean {
+    fun attachImage(uri: Uri) {
+        _state.value = _state.value.copy(preparingImage = true, error = null)
+        viewModelScope.launch {
+            val bytes = withContext(Dispatchers.IO) {
+                ImageUtil.fromUri(getApplication<Application>(), uri)
+            }
+            _state.value = _state.value.copy(
+                preparingImage = false,
+                pendingImage = bytes,
+                error = if (bytes == null) "این تصویر خوانده نشد؛ تصویر دیگری انتخاب کن." else null
+            )
+        }
+    }
+
+    fun clearImage() {
+        _state.value = _state.value.copy(pendingImage = null)
+    }
+
+    private suspend fun ensureModelLoaded(force: Boolean, vision: Boolean = false): Boolean {
         val info = runCatching {
             store.activeModel() ?: store.installed().firstOrNull()
         }.getOrNull()
@@ -119,7 +152,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
         _state.value = _state.value.copy(loadingModel = true, error = null)
         val file = store.file(info)
-        val ok = runCatching { EngineProvider.ensureLoaded(file.absolutePath) }.getOrDefault(false)
+        val ok = runCatching {
+            EngineProvider.ensureLoaded(file.absolutePath, vision = vision)
+        }.getOrDefault(false)
         val reason = (engine as? LiteRtLlmEngine)?.lastError
         loadedModelId = if (ok) info.id else null
 
@@ -136,6 +171,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onInputChange(value: String) {
         _state.value = _state.value.copy(input = value)
+    }
+
+    fun setMode(mode: ChatMode) {
+        _state.value = _state.value.copy(mode = mode)
     }
 
     fun toggleParams() {
@@ -166,46 +205,52 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         if (question.isEmpty() || _state.value.streaming) return
 
         val history = _state.value.messages.filter { it.text.isNotBlank() && !it.pending }
-        val userEntry = ChatEntry(ChatEntry.Role.USER, question)
+        val image = _state.value.pendingImage
+        // A photo question is answered by looking at the picture, not the scan.
+        val storage = image == null && ChatIntent.resolve(_state.value.mode, question)
+        val userEntry = ChatEntry(ChatEntry.Role.USER, question, image = image)
         val assistantId = System.nanoTime()
         val assistantEntry = ChatEntry(
             role = ChatEntry.Role.ASSISTANT,
             text = "",
             id = assistantId,
-            pending = true
+            pending = true,
+            grounded = storage
         )
 
         _state.value = _state.value.copy(
             messages = _state.value.messages + userEntry + assistantEntry,
             input = "",
+            pendingImage = null,
             streaming = true,
             error = null
         )
-        viewModelScope.launch { runCatching { chatRepo.add("user", question) } }
+        viewModelScope.launch {
+            val stored = if (image != null) "🖼 [تصویر] $question" else question
+            runCatching { chatRepo.add("user", stored) }
+        }
 
         viewModelScope.launch {
             try {
-                if (!engine.isLoaded) {
-                    ensureModelLoaded(force = true)
+                if (!engine.isLoaded || (image != null && !visionReady())) {
+                    ensureModelLoaded(force = true, vision = image != null)
                 }
-                val summary = withContext(Dispatchers.IO) {
-                    runCatching { contextBuilder.buildSummary() }.getOrNull()
-                }
-
                 if (!engine.isLoaded) {
-                    streamDeterministic(assistantId, question, summary)
+                    if (storage) {
+                        val summary = summaryOrNull()
+                        streamDeterministic(assistantId, question, summary)
+                    } else {
+                        failWithoutModel(assistantId)
+                    }
                 } else {
-                    streamFromModel(assistantId, question, summary, history)
+                    streamFromModel(assistantId, question, storage, history, image)
                 }
             } catch (t: Throwable) {
-                append(assistantId, "\n\n⚠️ ${t.message ?: "خطا در تولید پاسخ"}")
+                append(assistantId, "\n\n⚠️ ${t.message ?: "خطا در تولید پاسخ"}", ChatEntry.Source.ERROR)
             } finally {
                 markSettled(assistantId)
                 _state.value = _state.value.copy(streaming = false)
-                val text = _state.value.messages.firstOrNull { it.id == assistantId }?.text.orEmpty()
-                if (text.isNotBlank()) {
-                    viewModelScope.launch { runCatching { chatRepo.add("assistant", text) } }
-                }
+                remember(assistantId)
             }
         }
     }
@@ -213,17 +258,23 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun streamFromModel(
         assistantId: Long,
         question: String,
-        summary: ir.jaroo.ai.ScanSummary?,
-        history: List<ChatEntry>
+        storage: Boolean,
+        history: List<ChatEntry>,
+        image: ByteArray?
     ) {
+        val summary = if (storage) summaryOrNull() else null
         val context = summary?.let { contextBuilder.toPromptContext(it) }
 
-        // The model may inspect storage through read-only tools while answering.
+        // Storage tools are only offered for storage questions; attaching them to
+        // every prompt made the model route even "tell me a joke" through them.
         (engine as? LiteRtLlmEngine)?.tools =
-            summary?.let { listOf(tool(StorageToolSet(StorageTools(it)))) } ?: emptyList()
+            if (storage && summary != null) {
+                listOf(tool(StorageToolSet(StorageTools(summary))))
+            } else {
+                emptyList()
+            }
 
         val prompt = ChatPromptBuilder.build(
-            system = PromptTemplates.system,
             context = context,
             history = pairs(history),
             question = question
@@ -234,10 +285,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         engine.generate(
             prompt = prompt,
             params = GenParams(
-                temperature = params.temperature,
+                temperature = if (image != null) 0.4f else params.temperature,
                 topK = params.topK,
                 topP = params.topP,
-                maxTokens = params.maxTokens
+                maxTokens = if (image != null) 512 else params.maxTokens,
+                systemPrompt = if (image != null) PromptTemplates.vision() else PromptTemplates.system(storage),
+                image = image
             )
         ).collect { event ->
             when (event) {
@@ -248,7 +301,19 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 is GenEvent.Done -> setStats(assistantId, event.stats)
                 is GenEvent.Error -> {
                     if (!produced) {
-                        streamDeterministic(assistantId, question, summary)
+                        // A storage question still has a truthful, number-free
+                        // answer; a general or photo question does not, so say
+                        // what failed instead of silently answering about the scan.
+                        if (storage && image == null) {
+                            streamDeterministic(assistantId, question, summary)
+                        } else {
+                            append(
+                                assistantId,
+                                "⚠️ مدل پاسخی نداد: ${event.message}\n" +
+                                    "از تب «مدل‌ها» دکمهٔ «آزمایش» را بزن و دوباره بپرس.",
+                                ChatEntry.Source.ERROR
+                            )
+                        }
                     } else {
                         append(assistantId, "\n\n⚠️ ${event.message}")
                     }
@@ -257,14 +322,33 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun visionReady(): Boolean = (engine as? LiteRtLlmEngine)?.visionReady == true
+
+    private suspend fun summaryOrNull(): ScanSummary? = withContext(Dispatchers.IO) {
+        runCatching { contextBuilder.buildSummary() }.getOrNull()
+    }
+
     private suspend fun streamDeterministic(
         assistantId: Long,
         question: String,
-        summary: ir.jaroo.ai.ScanSummary?
+        summary: ScanSummary?
     ) {
         val answer = runCatching { AnswerComposer.compose(question, summary) }
             .getOrElse { "فعلاً نمی‌توانم پاسخ بدهم." }
-        append(assistantId, answer, fallback = true)
+        append(assistantId, answer, ChatEntry.Source.RULE)
+    }
+
+    private fun failWithoutModel(assistantId: Long) {
+        val reason = (engine as? LiteRtLlmEngine)?.lastError
+        append(
+            assistantId,
+            buildString {
+                appendLine("⚠️ برای پاسخ به این سؤال به یک مدل فعال نیاز است.")
+                if (!reason.isNullOrBlank()) appendLine("علت: $reason")
+                append("از تب «مدل‌ها» یک مدل نصب و فعال کن؛ پاسخ‌های قاعده‌محور فقط برای سؤال‌های حافظه کار می‌کنند.")
+            },
+            ChatEntry.Source.ERROR
+        )
     }
 
     fun stop() {
@@ -277,14 +361,26 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         send()
     }
 
-    private fun append(id: Long, chunk: String, fallback: Boolean = false) {
+    /** Saves only real model answers: rule-based text must not teach the model its own limits. */
+    private suspend fun remember(id: Long) {
+        val entry = _state.value.messages.firstOrNull { it.id == id } ?: return
+        if (entry.text.isBlank()) return
+        if (entry.source != ChatEntry.Source.MODEL) return
+        runCatching { chatRepo.add("assistant", entry.text) }
+    }
+
+    private fun append(
+        id: Long,
+        chunk: String,
+        source: ChatEntry.Source? = null
+    ) {
         _state.value = _state.value.copy(
             messages = _state.value.messages.map { entry ->
                 if (entry.id == id) {
                     entry.copy(
                         text = entry.text + chunk,
                         pending = false,
-                        fallback = entry.fallback || fallback
+                        source = source ?: entry.source
                     )
                 } else {
                     entry
@@ -309,6 +405,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    /**
+     * Only model answers become history. Greetings, rule-based text and errors
+     * are skipped, and an assistant turn without a user question before it is
+     * dropped — otherwise the canned "ask me about your scan" line anchored
+     * every later answer to the storage topic.
+     */
     private fun pairs(messages: List<ChatEntry>): List<ChatPromptBuilder.Turn> {
         val turns = mutableListOf<ChatPromptBuilder.Turn>()
         var pendingUser: String? = null
@@ -316,7 +418,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             when (message.role) {
                 ChatEntry.Role.USER -> pendingUser = message.text
                 ChatEntry.Role.ASSISTANT -> {
-                    turns += ChatPromptBuilder.Turn(pendingUser.orEmpty(), message.text)
+                    if (message.source != ChatEntry.Source.MODEL || isCanned(message.text)) {
+                        continue
+                    }
+                    val user = pendingUser ?: continue
+                    turns += ChatPromptBuilder.Turn(user, message.text)
                     pendingUser = null
                 }
             }
@@ -324,9 +430,19 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         return turns
     }
 
+    /** Text that older versions stored as if the model had said it. */
+    private fun isCanned(text: String): Boolean =
+        text.startsWith("سلام! من جارو هستم") ||
+            text.startsWith("می‌توانم دربارهٔ نتیجهٔ اسکن") ||
+            text.startsWith("هنوز اسکنی انجام نشده") ||
+            text.startsWith("در سبد بازیافت") ||
+            text.startsWith("بیشترین حجم اشغال‌شده") ||
+            text.startsWith("این دسته‌ها معمولاً")
+
     private fun greeting() = ChatEntry(
         role = ChatEntry.Role.ASSISTANT,
-        text = "سلام! من جارو هستم. دربارهٔ نتیجهٔ اسکن بپرس؛ " +
-            "همهٔ پاسخ‌ها از دادهٔ همین گوشی می‌آید و جایی فرستاده نمی‌شود."
+        text = "سلام! من جارو هستم — دستیار آفلاین گوشی‌ات. " +
+            "هر چی خواستی بپرس؛ اگر دربارهٔ فایل‌ها و فضای گوشی بپرسی، نتیجهٔ اسکن را هم بررسی می‌کنم.",
+        source = ChatEntry.Source.GREETING
     )
 }
