@@ -14,6 +14,9 @@ import ir.jaroo.ai.LlmEngine
 import ir.jaroo.ai.ModelStore
 import ir.jaroo.ai.PromptTemplates
 import ir.jaroo.ai.ScanContextBuilder
+import ir.jaroo.ai.tools.StorageToolSet
+import ir.jaroo.ai.tools.StorageTools
+import com.google.ai.edge.litertlm.tool
 import ir.jaroo.data.db.JarooDatabase
 import ir.jaroo.data.repo.FileRepository
 import ir.jaroo.data.repo.ScanRepository
@@ -213,6 +216,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         history: List<ChatEntry>
     ) {
         val context = summary?.let { contextBuilder.toPromptContext(it) }
+
+        // The model may inspect storage through read-only tools while answering.
+        (engine as? LiteRtLlmEngine)?.tools =
+            summary?.let { listOf(tool(StorageToolSet(StorageTools(it)))) } ?: emptyList()
+
         val prompt = ChatPromptBuilder.build(
             system = PromptTemplates.system,
             context = context,

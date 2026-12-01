@@ -12,6 +12,7 @@ import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.MessageCallback
 import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.ThinkingConfig
+import com.google.ai.edge.litertlm.ToolProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -60,6 +61,9 @@ class LiteRtLlmEngine(
     /** Which backend actually came up (GPU, CPU, …). */
     var backendName: String? = null
         private set
+
+    /** Read-only tools offered to the model for the next generations. */
+    var tools: List<ToolProvider> = emptyList()
 
     override suspend fun load(modelPath: String): Boolean = withContext(Dispatchers.IO) {
         unload()
@@ -132,6 +136,8 @@ class LiteRtLlmEngine(
             current.createConversation(
                 ConversationConfig(
                     systemInstruction = params.systemPrompt?.let { Contents.of(it) },
+                    tools = tools,
+                    automaticToolCalling = true,
                     samplerConfig = SamplerConfig(
                         topK = params.topK.coerceAtLeast(1),
                         topP = params.topP.toDouble().coerceIn(0.0, 1.0),
