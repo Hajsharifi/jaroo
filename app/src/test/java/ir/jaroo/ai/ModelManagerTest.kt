@@ -1,5 +1,7 @@
 package ir.jaroo.ai
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
@@ -96,6 +98,54 @@ class ModelManagerTest {
         assertEquals(payload.size.toLong(), completed.file.length())
         assertArrayEquals(payload, completed.file.readBytes())
         assertEquals("bytes=$half-", server.takeRequest().getHeader("Range"))
+    }
+
+    @Test
+    fun concurrentDownloadsShareOneTransfer() = runBlocking {
+        val payload = ByteArray(1024 * 1024) { (it % 251).toByte() }
+        server.enqueue(MockResponse().setBody(okio.Buffer().write(payload)))
+        val manager = ModelManager(modelsDir)
+        val info = info(payload)
+
+        val first = async(Dispatchers.IO) { manager.download(info).toList() }
+        val second = async(Dispatchers.IO) { manager.download(info).toList() }
+        val runs = listOf(first.await(), second.await())
+
+        assertTrue(runs.all { states -> states.any { it is DownloadState.Completed } })
+        assertEquals("one transfer for two collectors", 1, server.requestCount)
+        assertEquals(payload.size.toLong(), manager.modelFile(info).length())
+    }
+
+    @Test
+    fun importingACatalogModelWithTheWrongBytesIsRejected() {
+        val info = ModelCatalog.default
+        val wrong = ByteArray(256) { 3 }
+
+        val error = runCatching { ModelManager(modelsDir).importStream(info.id, wrong.inputStream()) }
+
+        assertTrue(error.isFailure)
+        assertFalse(ModelManager(modelsDir).isInstalled(info.id))
+        assertTrue(modelsDir.listFiles().isNullOrEmpty())
+    }
+
+    @Test
+    fun resumingRejectsAContentRangeWithAnotherStart() = runBlocking {
+        val payload = ByteArray(1024) { (it % 251).toByte() }
+        val half = payload.size / 2
+        modelsDir.mkdirs()
+        java.io.File(modelsDir, "test-model.part").writeBytes(payload.copyOfRange(0, half))
+
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(206)
+                .addHeader("Content-Range", "bytes 100-${100 + half - 1}/${payload.size}")
+                .setBody(okio.Buffer().write(payload.copyOfRange(half, payload.size)))
+        )
+
+        val states = ModelManager(modelsDir).download(info(payload)).toList()
+
+        assertTrue(states.last() is DownloadState.Failed)
+        assertFalse(java.io.File(modelsDir, "test-model.part").exists())
     }
 
     @Test
