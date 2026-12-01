@@ -32,6 +32,7 @@ data class SettingsUiState(
     val includeHidden: Boolean = false,
     val activeModelId: String = "",
     val modelInstalled: Boolean = false,
+    val themeMode: Int = 0,
     val message: String? = null,
     val busy: Boolean = false
 )
@@ -60,6 +61,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             val blur = settings.blurThreshold.first().toInt()
             val hidden = settings.includeHiddenFiles.first()
             val modelId = settings.activeModelId.first()
+            val theme = settings.themeMode.first()
 
             _state.value = SettingsUiState(
                 minDuplicateKb = minKb,
@@ -69,7 +71,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 blurPreset = blur,
                 includeHidden = hidden,
                 activeModelId = modelId,
-                modelInstalled = modelId.isNotBlank() && modelManager.isInstalled(modelId)
+                modelInstalled = modelId.isNotBlank() && modelManager.isInstalled(modelId),
+                themeMode = theme
             )
         }
     }
@@ -80,6 +83,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun setLargeFileMb(value: Int) = update { it.copy(largeFileMb = value) }
     fun setBlurPreset(value: Int) = update { it.copy(blurPreset = value) }
     fun setIncludeHidden(value: Boolean) = update { it.copy(includeHidden = value) }
+
+    fun setThemeMode(value: Int) {
+        _state.value = _state.value.copy(themeMode = value)
+        viewModelScope.launch { settings.setThemeMode(value) }
+    }
 
     private fun update(transform: (SettingsUiState) -> SettingsUiState) {
         val next = transform(_state.value)

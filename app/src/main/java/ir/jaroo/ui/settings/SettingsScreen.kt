@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -106,15 +107,43 @@ fun SettingsScreen() {
             }
         }
 
+        SettingsSection("ظاهر") {
+            Text(
+                "حالت رنگی برنامه",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Row(
+                modifier = Modifier.padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                FilterChip(
+                    selected = state.themeMode == 0,
+                    onClick = { vm.setThemeMode(0) },
+                    label = { Text("سیستم", fontSize = 12.sp) }
+                )
+                FilterChip(
+                    selected = state.themeMode == 1,
+                    onClick = { vm.setThemeMode(1) },
+                    label = { Text("روشن", fontSize = 12.sp) }
+                )
+                FilterChip(
+                    selected = state.themeMode == 2,
+                    onClick = { vm.setThemeMode(2) },
+                    label = { Text("تاریک", fontSize = 12.sp) }
+                )
+            }
+        }
+
         SettingsSection("مدل هوش مصنوعی") {
             Text(
-                "وضعیت: ${if (state.modelInstalled) "مدل نصب شده" else "مدلی نصب نشده"}",
+                "وضعیت: ${if (state.modelInstalled) "مدل نصب و فعال است" else "مدلی نصب نشده"}",
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium
             )
             Text(
-                "در این نسخه استنتاج مدل فعال نیست؛ پاسخ‌های چت از دادهٔ واقعی اسکن ساخته می‌شوند. " +
-                    "می‌توانی فایل GGUF را دستی نصب کنی تا در نسخه‌های بعدی استفاده شود.",
+                "مدل کامل روی خود گوشی اجرا می‌شود (LiteRT-LM) و هیچ درخواستی به اینترنت نمی‌رود. " +
+                    "برای دانلود، بررسی امضا و انتخاب میان مدل‌ها از تب «مدل‌ها» استفاده کن.",
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp)
@@ -124,14 +153,14 @@ fun SettingsScreen() {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Button(
-                    onClick = { picker.launch(arrayOf("*/*")) },
+                    onClick = { picker.launch(arrayOf("application/octet-stream", "*/*")) },
                     enabled = !state.busy,
                     modifier = Modifier.weight(1f)
-                ) { Text("نصب دستی مدل") }
+                ) { Text("افزودن فایل مدل") }
                 Button(
                     onClick = vm::downloadDefaultModel,
                     modifier = Modifier.weight(1f)
-                ) { Text("دانلود مدل") }
+                ) { Text("مدل پیشنهادی") }
             }
         }
 
