@@ -8,6 +8,7 @@ import ir.jaroo.data.db.JarooDatabase
 import ir.jaroo.data.db.entity.ScannedFile
 import ir.jaroo.data.db.entity.TrashEntry
 import ir.jaroo.data.db.entity.TrashState
+import ir.jaroo.data.repo.FileRepository
 import ir.jaroo.data.repo.TrashRepository
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -30,6 +31,7 @@ class TrashManagerTest {
 
     private lateinit var db: JarooDatabase
     private lateinit var repo: TrashRepository
+    private lateinit var fileRepo: FileRepository
     private lateinit var manager: TrashManager
     private lateinit var trashRoot: File
 
@@ -51,6 +53,7 @@ class TrashManagerTest {
             JarooDatabase::class.java
         ).allowMainThreadQueries().build()
         repo = TrashRepository(db)
+        fileRepo = FileRepository(db)
         trashRoot = File(tmp.root, "trash")
         manager = TrashManager(trashRoot, repo, notifier) { 1_000L }
     }
@@ -165,6 +168,44 @@ class TrashManagerTest {
 
         assertEquals(1, result.moved)
         assertEquals(1, repo.getActiveEntriesSync().size)
+    }
+
+    @Test
+    fun trashingHidesTheFileFromItsScanCategory() = runBlocking {
+        val f = source("shot.jpg")
+        val id = scannedRow(f)
+
+        manager.moveToTrash(listOf(scanned(f)))
+
+        assertTrue(
+            "a trashed file must not stay in its recommendation category",
+            fileRepo.getFileById(id)!!.isDeleted
+        )
+    }
+
+    @Test
+    fun restoringBringsTheFileBackToItsScanCategory() = runBlocking {
+        val f = source("shot2.jpg")
+        val id = scannedRow(f)
+        manager.moveToTrash(listOf(scanned(f)))
+        val entry = repo.getActiveEntriesSync().first()
+
+        manager.restore(listOf(entry.id))
+
+        assertFalse(fileRepo.getFileById(id)!!.isDeleted)
+    }
+
+    @Test
+    fun recoveryAdoptsTrashFilesThatHaveNoRow() = runBlocking {
+        trashRoot.mkdirs()
+        val orphan = File(trashRoot, "Screenshot_lost.png").apply { writeText("lost") }
+
+        val repaired = manager.recover()
+
+        assertEquals(1, repaired)
+        val entry = repo.getActiveEntriesSync().single()
+        assertEquals(orphan.absolutePath, entry.trashPath)
+        assertEquals("", entry.originalPath)
     }
 
     // ---- crash safety ------------------------------------------------------
@@ -319,6 +360,20 @@ class TrashManagerTest {
         trashRoot.mkdirs()
         return File(trashRoot, name).apply { writeText(content) }
     }
+
+    private suspend fun scannedRow(file: File): Long = fileRepo.insertFile(
+        ScannedFile(
+            path = file.absolutePath,
+            name = file.name,
+            sizeBytes = 2,
+            lastModifiedEpochMs = 5,
+            mimeType = "image/jpeg",
+            width = 1,
+            height = 1,
+            durationMs = null,
+            scanSessionId = 1
+        )
+    )
 
     private suspend fun journalEntry(
         original: File,

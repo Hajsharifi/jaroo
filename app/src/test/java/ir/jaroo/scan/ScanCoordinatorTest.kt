@@ -243,6 +243,39 @@ class ScanCoordinatorTest {
     }
 
     @Test
+    fun oldScreenshotsAreTaggedAndGoToTrash() = runBlocking {
+        val now = 1_700_000_000_000L
+        val shot = File(tmp.root, "DCIM/Screenshots/Screenshot_2024-05-01.png")
+        shot.parentFile?.mkdirs()
+        shot.writeBytes(ByteArray(400 * 1024) { 7 })
+        shot.setLastModified(now - 60L * 24 * 60 * 60 * 1000)
+
+        coordinator(clock = { now }).scan(sessionId)
+
+        val tagged = fileRepo.filesByTag("OLD_SCREENSHOT", sessionId)
+        assertEquals(1, tagged.size)
+
+        val trashRoot = File(tmp.root, "trash")
+        val manager = ir.jaroo.trash.TrashManager(
+            trashRoot = trashRoot,
+            repository = ir.jaroo.data.repo.TrashRepository(db),
+            notifier = object : ir.jaroo.trash.MediaStoreNotifier {
+                override fun onFileMoved(oldPath: String, newPath: String) = Unit
+                override fun onFileDeleted(path: String) = Unit
+            }
+        )
+
+        val result = manager.moveToTrash(tagged)
+
+        assertEquals(1, result.moved)
+        assertFalse(shot.exists())
+        assertTrue(
+            "a trashed screenshot must leave its category",
+            fileRepo.filesByTag("OLD_SCREENSHOT", sessionId).isEmpty()
+        )
+    }
+
+    @Test
     fun cancelledScanKeepsUnseenFilesVisible() = runBlocking {
         write("DCIM/a.jpg", seed = 1)
         write("DCIM/b.jpg", seed = 2)

@@ -170,10 +170,17 @@ fun TrashScreen() {
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                if (entry.originalPath.isBlank()) {
+                                    Text(
+                                        "مسیر اصلی نامشخص؛ فقط پاک‌کردن ممکن است",
+                                        fontSize = 10.sp,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
                             }
                             TextButton(
                                 onClick = { vm.restore(entry.id) },
-                                enabled = !state.busy
+                                enabled = entry.originalPath.isNotBlank() && !state.busy
                             ) {
                                 Text("بازگردانی", fontSize = 12.sp)
                             }

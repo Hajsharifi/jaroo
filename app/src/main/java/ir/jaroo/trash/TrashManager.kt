@@ -98,6 +98,10 @@ class TrashManager(
                 // The file is in the trash. If this update fails, recovery still
                 // finds the row in MOVING and completes it.
                 runCatching { repository.markTrashed(entryId) }
+                // The scan row must stop offering it as a recommendation.
+                runCatching {
+                    repository.markScannedFileDeleted(source.absolutePath, file.scanSessionId, clock())
+                }
                 notifier.onFileMoved(source.absolutePath, target.absolutePath)
                 moved++
                 movedBytes += file.sizeBytes
@@ -119,6 +123,12 @@ class TrashManager(
                     continue
                 }
                 if (entry.state != TrashState.TRASHED && entry.state != TrashState.RESTORING) {
+                    failed++
+                    continue
+                }
+                if (entry.originalPath.isBlank()) {
+                    // Adopted from an interrupted move: we know it is ours but
+                    // not where it came from, so it can be purged, not restored.
                     failed++
                     continue
                 }
@@ -152,6 +162,7 @@ class TrashManager(
                 }
 
                 repository.markRestored(id, clock())
+                runCatching { repository.markScannedFilePresent(entry.originalPath, clock()) }
                 notifier.onFileMoved(source.absolutePath, destination.absolutePath)
                 restored++
             }
@@ -207,8 +218,43 @@ class TrashManager(
                 }
                 repaired++
             }
-            repaired
+            repaired + adoptOrphans()
         }
+    }
+
+    /**
+     * Beta 8 could move a file and then fail to write its row. Those files sit
+     * in our own trash folder with nothing pointing at them, so they are
+     * invisible: not in the category, not in the trash. Adopt them.
+     *
+     * Their original path is unknown, so they can be purged but not restored.
+     */
+    private suspend fun adoptOrphans(): Int {
+        val known = repository.allTrashPaths().toSet()
+        val orphans = trashRoot.listFiles()
+            ?.filter { it.isFile && it.absolutePath !in known }
+            ?: return 0
+
+        var adopted = 0
+        for (file in orphans) {
+            val inserted = runCatching {
+                repository.insertEntry(
+                    TrashEntry(
+                        originalPath = "",
+                        trashPath = file.absolutePath,
+                        name = file.name,
+                        sizeBytes = file.length(),
+                        mimeType = null,
+                        trashedAt = file.lastModified(),
+                        originalLastModified = file.lastModified(),
+                        scanSessionId = null,
+                        state = TrashState.TRASHED
+                    )
+                )
+            }.isSuccess
+            if (inserted) adopted++
+        }
+        return adopted
     }
 
     private suspend fun recoverMove(entry: TrashEntry) {

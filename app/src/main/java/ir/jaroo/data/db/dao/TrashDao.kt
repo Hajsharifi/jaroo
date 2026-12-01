@@ -64,6 +64,9 @@ interface TrashDao {
     @Query("DELETE FROM trash_entries WHERE id = :id")
     suspend fun deleteById(id: Long)
 
+    @Query("SELECT trashPath FROM trash_entries")
+    suspend fun allTrashPaths(): List<String>
+
     @Query("DELETE FROM trash_entries WHERE isPurged = 1 AND purgedAt < :cutoff")
     suspend fun deleteOldPurged(cutoff: Long)
 

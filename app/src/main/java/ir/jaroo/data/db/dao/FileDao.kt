@@ -67,6 +67,12 @@ interface FileDao {
     @Query("UPDATE scanned_files SET isDeleted = 1, updatedAt = :now WHERE id = :id")
     suspend fun markDeleted(id: Long, now: Long)
 
+    @Query("UPDATE scanned_files SET isDeleted = 1, updatedAt = :now WHERE path = :path AND scanSessionId = :sessionId")
+    suspend fun markDeletedByPath(path: String, sessionId: Long, now: Long)
+
+    @Query("UPDATE scanned_files SET isDeleted = 0, updatedAt = :now WHERE path = :path AND isDeleted = 1")
+    suspend fun markPresentByPath(path: String, now: Long)
+
     @Query("UPDATE scanned_files SET isDeleted = 1, updatedAt = :now WHERE scanSessionId = :sessionId")
     suspend fun markAllDeletedInSession(sessionId: Long, now: Long)
 

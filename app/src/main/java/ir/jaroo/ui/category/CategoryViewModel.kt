@@ -1,7 +1,6 @@
 package ir.jaroo.ui.category
 
 import android.app.Application
-import android.os.Environment
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import ir.jaroo.data.db.JarooDatabase
@@ -19,7 +18,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 data class CategoryUiState(
     val tag: String = "",
@@ -55,10 +53,7 @@ class CategoryViewModel(application: Application) : AndroidViewModel(application
     fun init(tag: String) {
         if (_state.value.tag == tag) return
 
-        val trashRoot = File(
-            Environment.getExternalStorageDirectory(),
-            "Android/media/${getApplication<Application>().packageName}/trash"
-        )
+        val trashRoot = TrashManager.rootFor(getApplication())
         trashManager = TrashManager(
             trashRoot = trashRoot,
             repository = trashRepo,
@@ -150,6 +145,9 @@ class CategoryViewModel(application: Application) : AndroidViewModel(application
                 message = "${result.moved} فایل به سبد بازیافت منتقل شد" +
                     if (result.failed > 0) " (${result.failed} ناموفق)" else ""
             )
+            // A failed move must come back; a successful one is now marked
+            // deleted in the scan, so reload tells the truth either way.
+            load()
         }
     }
 

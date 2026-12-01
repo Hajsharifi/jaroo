@@ -86,7 +86,7 @@ object HeuristicTaggers {
     }
 
     fun isScreenshot(lowerPath: String, lowerName: String, meta: ir.jaroo.scan.metadata.FileMeta?): Boolean {
-        if (lowerPath.contains("/screenshots/")) return true
+        if (lowerPath.contains("/screenshot")) return true
         if (lowerName.startsWith("screenshot") || lowerName.startsWith("screen_shot")) return true
         if (lowerName.contains("screenshot")) return true
         // Heuristic: exact screen-ish aspect ratio with no camera metadata is too

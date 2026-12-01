@@ -38,6 +38,14 @@ class HeuristicTaggersTest {
     }
 
     @Test
+    fun screenshotFolderVariantsAreDetected() {
+        val pictures = file("/storage/emulated/0/Pictures/Screenshots/shot.png", ageDays = 40)
+        val renamed = file("/storage/emulated/0/DCIM/Screenshots_2024/shot.png", ageDays = 40)
+        assertTrue(FileCategory.OLD_SCREENSHOT in tags(pictures))
+        assertTrue(FileCategory.OLD_SCREENSHOT in tags(renamed))
+    }
+
+    @Test
     fun recentScreenshotNotDetected() {
         val f = file("/storage/emulated/0/DCIM/Screenshots/screenshot_1.png", ageDays = 5)
         assertFalse(FileCategory.OLD_SCREENSHOT in tags(f))

@@ -9,6 +9,12 @@ class TrashRepository constructor(
 ) {
     private val trashDao = database.trashDao()
 
+    /**
+     * Marking the scan row keeps the file out of its recommendation category
+     * after it moves: categories read the scan, not the trash folder.
+     */
+    private val fileDao = database.fileDao()
+
     suspend fun insertEntry(entry: TrashEntry): Long = trashDao.insert(entry)
 
     suspend fun insertEntries(entries: List<TrashEntry>) = trashDao.insertAll(entries)
@@ -44,6 +50,14 @@ class TrashRepository constructor(
     suspend fun getPendingEntriesSync(): List<TrashEntry> = trashDao.getPendingSync()
 
     suspend fun deleteEntry(id: Long) = trashDao.deleteById(id)
+
+    suspend fun allTrashPaths(): List<String> = trashDao.allTrashPaths()
+
+    suspend fun markScannedFileDeleted(path: String, sessionId: Long, now: Long) =
+        fileDao.markDeletedByPath(path, sessionId, now)
+
+    suspend fun markScannedFilePresent(path: String, now: Long) =
+        fileDao.markPresentByPath(path, now)
 
     suspend fun deleteOldPurged(cutoff: Long) = trashDao.deleteOldPurged(cutoff)
 
