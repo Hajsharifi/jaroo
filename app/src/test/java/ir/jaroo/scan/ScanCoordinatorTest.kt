@@ -82,6 +82,8 @@ class ScanCoordinatorTest {
             minFileSizeBytes = 1024
         ),
         hasher: FileHasherWrapper = DefaultFileHasherWrapper,
+        imageHashes: ir.jaroo.scan.detect.ImageHashProvider =
+            ir.jaroo.scan.detect.AndroidImageHashProvider,
         cancelled: () -> Boolean = { false }
     ) = ScanCoordinator(
         enumerator = FileEnumerator(config),
@@ -91,6 +93,7 @@ class ScanCoordinatorTest {
         scanRepository = scanRepo,
         metadataReader = FakeMetadataReader(),
         hasher = hasher,
+        imageHashes = imageHashes,
         isCancelled = cancelled,
         progressEvery = 1
     )
@@ -214,6 +217,27 @@ class ScanCoordinatorTest {
             "expected an intermediate counting percentage below the 5% ceiling",
             counting.any { it.overallPercent > 0f && it.overallPercent < 5f }
         )
+    }
+
+    @Test
+    fun nearDuplicatesAreTaggedFromPerceptualHashes() = runBlocking {
+        write("DCIM/a.jpg", seed = 1)
+        write("DCIM/b.jpg", seed = 2)
+        write("DCIM/c.jpg", seed = 3)
+
+        val hashes = object : ir.jaroo.scan.detect.ImageHashProvider {
+            override fun perceptualHash(path: String): Long? = when {
+                path.endsWith("a.jpg") -> 0L
+                path.endsWith("b.jpg") -> 2L
+                else -> 0x5555_5555_5555_5555L
+            }
+        }
+
+        coordinator(imageHashes = hashes).scan(sessionId)
+
+        val stats = fileRepo.getTagStatsForSession(sessionId, listOf("DUPLICATE_NEAR"))
+        assertEquals(1, stats.size)
+        assertEquals(2, stats[0].count)
     }
 
     @Test

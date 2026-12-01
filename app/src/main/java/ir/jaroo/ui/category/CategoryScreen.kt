@@ -1,17 +1,24 @@
 package ir.jaroo.ui.category
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -24,16 +31,23 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import ir.jaroo.data.db.entity.ScannedFile
+import ir.jaroo.ui.components.MediaPreviewDialog
+import ir.jaroo.ui.components.MediaThumb
 import ir.jaroo.ui.theme.StorageGradient
 import ir.jaroo.util.formatBytesPrecise
 import ir.jaroo.util.toPersianDigits
@@ -42,6 +56,7 @@ import ir.jaroo.util.toPersianDigits
 fun CategoryScreen(tag: String, onBack: () -> Unit = {}) {
     val vm: CategoryViewModel = viewModel()
     val state by vm.state.collectAsStateWithLifecycle()
+    var preview by remember { mutableStateOf<ScannedFile?>(null) }
 
     LaunchedEffect(tag) { vm.init(tag) }
 
@@ -69,20 +84,28 @@ fun CategoryScreen(tag: String, onBack: () -> Unit = {}) {
             WarningBanner()
         }
 
+        if (state.hasAdvice) {
+            AdviceBar(state, onSelectSuggested = vm::selectSuggested)
+        }
+
         if (state.files.isEmpty()) {
             EmptyCategory()
         } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+                contentPadding = PaddingValues(vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 items(state.files, key = { it.id }) { file ->
-                    FileRow(
-                        name = file.name,
-                        size = file.sizeBytes,
-                        path = file.path,
+                    FileTile(
+                        file = file,
                         checked = file.id in state.selectedIds,
-                        onToggle = { vm.toggle(file.id) }
+                        isKept = file.id in state.keepIds,
+                        suggested = file.id in state.suggestedDeleteIds,
+                        onToggle = { vm.toggle(file.id) },
+                        onPreview = { preview = file }
                     )
                 }
             }
@@ -126,6 +149,21 @@ fun CategoryScreen(tag: String, onBack: () -> Unit = {}) {
             }
         }
     }
+
+    preview?.let { file ->
+        MediaPreviewDialog(
+            name = file.name,
+            path = file.path,
+            sizeBytes = file.sizeBytes,
+            mimeType = file.mimeType,
+            subtitle = file.path,
+            onDismiss = { preview = null },
+            onTrash = {
+                vm.trashSingle(file.id)
+                preview = null
+            }
+        )
+    }
 }
 
 @Composable
@@ -133,7 +171,7 @@ private fun CategoryHeader(state: CategoryUiState) {
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent)
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent)
     ) {
         Column(
             modifier = Modifier
@@ -145,14 +183,14 @@ private fun CategoryHeader(state: CategoryUiState) {
                 state.title,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
-                color = androidx.compose.ui.graphics.Color.White
+                color = Color.White
             )
             Spacer(Modifier.size(6.dp))
             Text(
                 "${state.files.size.toPersianDigits()} فایل · " +
                     "${state.files.sumOf { it.sizeBytes }.formatBytesPrecise()}",
                 fontSize = 13.sp,
-                color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f)
+                color = Color.White.copy(alpha = 0.85f)
             )
             state.hint?.let {
                 Spacer(Modifier.size(8.dp))
@@ -160,7 +198,7 @@ private fun CategoryHeader(state: CategoryUiState) {
                     it,
                     fontSize = 12.sp,
                     lineHeight = 19.sp,
-                    color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.8f)
+                    color = Color.White.copy(alpha = 0.8f)
                 )
             }
         }
@@ -190,6 +228,36 @@ private fun WarningBanner() {
 }
 
 @Composable
+private fun AdviceBar(state: CategoryUiState, onSelectSuggested: () -> Unit) {
+    val allSuggestedSelected = state.suggestedDeleteIds.isNotEmpty() &&
+        state.selectedIds.containsAll(state.suggestedDeleteIds)
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer
+        )
+    ) {
+        Column(Modifier.padding(12.dp)) {
+            Text(
+                "بهترین نسخهٔ هر گروه با «نگه دار» مشخص شده. " +
+                    "${state.suggestedDeleteIds.size.toPersianDigits()} نسخهٔ دیگر قابل حذف است.",
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+                color = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+            Spacer(Modifier.size(6.dp))
+            TextButton(onClick = onSelectSuggested) {
+                Text(
+                    if (allSuggestedSelected) "لغو انتخاب پیشنهادی‌ها"
+                    else "انتخاب پیشنهادی‌ها",
+                    fontSize = 12.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun EmptyCategory() {
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp),
@@ -209,53 +277,79 @@ private fun EmptyCategory() {
 }
 
 @Composable
-private fun FileRow(
-    name: String,
-    size: Long,
-    path: String,
+private fun FileTile(
+    file: ScannedFile,
     checked: Boolean,
-    onToggle: () -> Unit
+    isKept: Boolean,
+    suggested: Boolean,
+    onToggle: () -> Unit,
+    onPreview: () -> Unit
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        onClick = onToggle,
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (checked) MaterialTheme.colorScheme.primaryContainer
-            else MaterialTheme.colorScheme.surfaceVariant
-        )
+    Box(
+        modifier = Modifier
+            .aspectRatio(1f)
+            .clip(RoundedCornerShape(12.dp))
+            .border(
+                width = if (checked) 3.dp else 0.dp,
+                color = if (checked) MaterialTheme.colorScheme.primary else Color.Transparent,
+                shape = RoundedCornerShape(12.dp)
+            )
+            .clickable(onClick = onPreview)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Checkbox(checked = checked, onCheckedChange = { onToggle() })
-            Column(modifier = Modifier.weight(1f).padding(horizontal = 6.dp)) {
-                Text(
-                    name,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    path,
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Text(
-                size.formatBytesPrecise(),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surface)
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
+        MediaThumb(
+            path = file.path,
+            mimeType = file.mimeType,
+            modifier = Modifier.fillMaxSize(),
+            corner = 0.dp
+        )
+
+        Checkbox(
+            checked = checked,
+            onCheckedChange = { onToggle() },
+            modifier = Modifier.align(Alignment.TopStart).padding(2.dp)
+        )
+
+        if (isKept) {
+            TileBadge(
+                text = "نگه دار",
+                color = Color(0xFF1B5E20).copy(alpha = 0.85f),
+                modifier = Modifier.align(Alignment.BottomStart).padding(4.dp)
+            )
+        } else if (suggested) {
+            TileBadge(
+                text = "پیشنهاد حذف",
+                color = Color(0xFF8D2F00).copy(alpha = 0.85f),
+                modifier = Modifier.align(Alignment.BottomStart).padding(4.dp)
             )
         }
+
+        Text(
+            text = file.name,
+            fontSize = 9.sp,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(Color.Black.copy(alpha = 0.55f))
+                .padding(horizontal = 4.dp, vertical = 2.dp)
+        )
+    }
+}
+
+@Composable
+private fun TileBadge(
+    text: String,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(7.dp))
+            .background(color)
+            .padding(horizontal = 5.dp, vertical = 2.dp)
+    ) {
+        Text(text, fontSize = 8.sp, color = Color.White)
     }
 }

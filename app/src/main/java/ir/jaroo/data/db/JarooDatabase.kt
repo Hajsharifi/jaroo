@@ -10,6 +10,7 @@ import ir.jaroo.data.db.dao.DuplicateGroupDao
 import ir.jaroo.data.db.dao.ExplanationDao
 import ir.jaroo.data.db.dao.FileDao
 import ir.jaroo.data.db.dao.ScanSessionDao
+import ir.jaroo.data.db.dao.SemanticDao
 import ir.jaroo.data.db.dao.TagDao
 import ir.jaroo.data.db.dao.TrashDao
 import ir.jaroo.data.db.entity.ChatMessage
@@ -19,6 +20,8 @@ import ir.jaroo.data.db.entity.FileTag
 import ir.jaroo.data.db.entity.FileTagCrossRef
 import ir.jaroo.data.db.entity.ScannedFile
 import ir.jaroo.data.db.entity.ScanSession
+import ir.jaroo.data.db.entity.SemanticMeta
+import ir.jaroo.data.db.entity.SemanticVector
 import ir.jaroo.data.db.entity.TrashEntry
 
 @Database(
@@ -30,9 +33,11 @@ import ir.jaroo.data.db.entity.TrashEntry
         ScanSession::class,
         TrashEntry::class,
         ChatMessage::class,
-        Explanation::class
+        Explanation::class,
+        SemanticVector::class,
+        SemanticMeta::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -44,6 +49,7 @@ abstract class JarooDatabase : RoomDatabase() {
     abstract fun trashDao(): TrashDao
     abstract fun chatDao(): ChatDao
     abstract fun explanationDao(): ExplanationDao
+    abstract fun semanticDao(): SemanticDao
 
     companion object {
         @Volatile private var INSTANCE: JarooDatabase? = null

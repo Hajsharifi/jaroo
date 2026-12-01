@@ -40,6 +40,14 @@ class TagRefilter(
         )
         val duplicatePaths = duplicates.flatMap { it.files }.map { it.path }.toSet()
 
+        val nearDuplicatePaths = runCatching {
+            val hashes = files
+                .filter { it.mimeType?.startsWith("image/") == true }
+                .mapNotNull { file -> file.perceptualHash?.let { file.path to it } }
+                .toMap()
+            ir.jaroo.scan.detect.NearDuplicateDetector.group(hashes).flatMap { it }.toSet()
+        }.getOrDefault(emptySet())
+
         for (file in files) {
             val tags = HeuristicTaggers.tagsFor(
                 file = RawFile(file.path, file.name, file.sizeBytes, file.lastModifiedEpochMs),
@@ -50,6 +58,7 @@ class TagRefilter(
             ).toMutableSet()
 
             if (file.path in duplicatePaths) tags += FileCategory.DUPLICATE_EXACT
+            if (file.path in nearDuplicatePaths) tags += FileCategory.DUPLICATE_NEAR
 
             fileRepository.setTagRefs(file.id, tags.map { it.name }.toSet())
         }

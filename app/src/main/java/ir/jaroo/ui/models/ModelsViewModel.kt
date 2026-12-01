@@ -11,6 +11,7 @@ import ir.jaroo.ai.ModelInfo
 import ir.jaroo.ai.ModelManager
 import ir.jaroo.ai.ModelStore
 import ir.jaroo.data.repo.SettingsRepository
+import ir.jaroo.util.toPersianDigits
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -116,6 +117,12 @@ class ModelsViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun activate(info: ModelInfo) {
+        if (info.isEmbedding) {
+            _state.value = _state.value.copy(
+                message = "این مدل برای جست‌وجو است؛ از تب «جست‌وجو» استفاده می‌شود و فعال‌سازی دستی لازم ندارد."
+            )
+            return
+        }
         viewModelScope.launch {
             if (!store.isInstalled(info)) {
                 _state.value = _state.value.copy(message = "اول مدل را دانلود کن.")
@@ -147,6 +154,10 @@ class ModelsViewModel(application: Application) : AndroidViewModel(application) 
      * (normally the native exception) lands in the message card.
      */
     fun testModel(info: ModelInfo) {
+        if (info.isEmbedding) {
+            testEmbedding(info)
+            return
+        }
         val key = "test:${info.id}"
         if (jobs[key]?.isActive == true) return
         jobs[key] = viewModelScope.launch {
@@ -184,6 +195,54 @@ class ModelsViewModel(application: Application) : AndroidViewModel(application) 
                 _state.value = _state.value.copy(message = "آزمایش ناموفق — ${t.message}")
             } finally {
                 // Keep the engine resident: it is shared with the chat screen.
+            }
+        }
+    }
+
+    /**
+     * Proves the embedding model actually separates meanings on this phone:
+     * two sentences about a sunset should be closer than a shopping invoice.
+     */
+    private fun testEmbedding(info: ModelInfo) {
+        val key = "test:${info.id}"
+        if (jobs[key]?.isActive == true) return
+        jobs[key] = viewModelScope.launch {
+            _state.value = _state.value.copy(message = "در حال آزمایش «${info.displayName}»…")
+            val engine = ir.jaroo.ai.EmbeddingProvider.engine
+            try {
+                if (!ir.jaroo.ai.EmbeddingProvider.ensureLoaded(store.file(info).absolutePath)) {
+                    _state.value = _state.value.copy(
+                        message = "آزمایش ناموفق — ${engine.lastError ?: "موتور جست‌وجو بالا نیامد"}"
+                    )
+                    return@launch
+                }
+                val first = engine.embedText("عکس غروب کنار دریا")
+                val related = engine.embedText("غروب آفتاب روی ساحل")
+                val unrelated = engine.embedText("فاکتور خرید فروشگاه")
+
+                if (first == null || related == null || unrelated == null) {
+                    _state.value = _state.value.copy(
+                        message = "آزمایش ناموفق — ${engine.lastError ?: "بردار ساخته نشد"}"
+                    )
+                    return@launch
+                }
+
+                val near = ir.jaroo.ai.cosineSimilarity(first, related)
+                val far = ir.jaroo.ai.cosineSimilarity(first, unrelated)
+                val nearPercent = (near.coerceIn(0f, 1f) * 100).toInt().toPersianDigits()
+                val farPercent = (far.coerceIn(0f, 1f) * 100).toInt().toPersianDigits()
+
+                _state.value = _state.value.copy(
+                    message = if (near > far) {
+                        "آزمایش موفق (${engine.backendName}) — دو جملهٔ هم‌معنا $nearPercent٪ شبیه‌اند، " +
+                            "جملهٔ بی‌ربط $farPercent٪. مدل آمادهٔ جست‌وجوست."
+                    } else {
+                        "مدل بالا آمد ولی ترتیب شباهت درست نبود ($nearPercent٪ در برابر $farPercent٪). " +
+                            "جست‌وجو را امتحان کن؛ اگر نتیجه بی‌ربط بود خبر بده."
+                    }
+                )
+            } catch (t: Throwable) {
+                _state.value = _state.value.copy(message = "آزمایش ناموفق — ${t.message}")
             }
         }
     }

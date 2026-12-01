@@ -1,0 +1,385 @@
+package ir.jaroo.ui.search
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import ir.jaroo.search.RankedResult
+import ir.jaroo.search.SearchKind
+import ir.jaroo.ui.components.MediaPreviewDialog
+import ir.jaroo.ui.components.MediaThumb
+import ir.jaroo.ui.theme.StorageGradient
+import ir.jaroo.util.formatBytesPrecise
+import ir.jaroo.util.toPersianDigits
+
+@Composable
+fun SearchScreen(onNavigateToModels: () -> Unit = {}) {
+    val vm: SearchViewModel = viewModel()
+    val state by vm.state.collectAsStateWithLifecycle()
+    var preview by remember { mutableStateOf<RankedResult?>(null) }
+
+    LaunchedEffect(Unit) { vm.refresh() }
+
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(3),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            HeaderCard(state)
+        }
+
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Spacer(Modifier.size(4.dp))
+        }
+
+        if (!state.modelInstalled) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                SetupCard(
+                    title = "مدل جست‌وجو نصب نیست",
+                    body = "برای پیدا کردن عکس‌ها و آهنگ‌ها با جملهٔ خودت، مدل " +
+                        "«EmbeddingGemma 2» را از مرکز مدل دانلود کن. حجمش حدود " +
+                        "۵۰۰ مگابایت است و همه‌چیز روی گوشی می‌ماند.",
+                    button = "رفتن به مدل‌ها",
+                    onClick = onNavigateToModels
+                )
+            }
+        } else if (!state.indexReady && !state.indexing) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                SetupCard(
+                    title = "هنوز ایندکسی ساخته نشده",
+                    body = "با یک دکمه، عکس‌ها، ویدیوها و فایل‌های صوتی به بردار تبدیل " +
+                        "می‌شوند تا بتوانی با توصیف جست‌وجو کنی. این کار یک‌بار انجام " +
+                        "می‌شود و اگر قطع شود، از همان‌جا ادامه پیدا می‌کند.",
+                    button = "ساخت ایندکس",
+                    onClick = vm::startIndexing
+                )
+            }
+        } else {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                IndexCard(state, onStart = vm::startIndexing, onStop = vm::stopIndexing)
+            }
+        }
+
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Column(Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = state.query,
+                    onValueChange = vm::onQueryChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = {
+                        Text("مثلاً: عکس غروب کنار دریا، یا آهنگ آرام برای خواب")
+                    },
+                    trailingIcon = {
+                        Button(
+                            onClick = vm::submit,
+                            enabled = state.query.isNotBlank() && !state.searching
+                        ) {
+                            Text("جست‌وجو", fontSize = 12.sp)
+                        }
+                    }
+                )
+
+                Spacer(Modifier.size(8.dp))
+
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    KindChip("همه", state.kind == SearchKind.ALL) { vm.setKind(SearchKind.ALL) }
+                    KindChip("عکس", state.kind == SearchKind.PHOTO) { vm.setKind(SearchKind.PHOTO) }
+                    KindChip("ویدیو", state.kind == SearchKind.VIDEO) { vm.setKind(SearchKind.VIDEO) }
+                    KindChip("صدا", state.kind == SearchKind.AUDIO) { vm.setKind(SearchKind.AUDIO) }
+                }
+            }
+        }
+
+        state.message?.let { message ->
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(message, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        TextButton(onClick = vm::clearMessage) { Text("باشه") }
+                    }
+                }
+            }
+        }
+
+        if (state.searching) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Text("در حال جست‌وجو…", fontSize = 13.sp)
+                }
+            }
+        }
+
+        if (state.results.isEmpty() && state.indexReady && !state.searching &&
+            state.query.isBlank()
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Text(
+                    "${state.indexedCount.toPersianDigits()} مورد آمادهٔ جست‌وجوست. " +
+                        "یک توصیف بنویس؛ لازم نیست اسم فایل را بدانی.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
+                )
+            }
+        }
+
+        if (state.results.isEmpty() && state.query.isNotBlank() && !state.searching &&
+            state.indexReady
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Text(
+                    "چیزی پیدا نشد. یک توصیف کوتاه‌تر یا کلی‌تر امتحان کن.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
+                )
+            }
+        }
+
+        items(state.results, key = { it.item.path }) { result ->
+            ResultTile(result = result, onClick = { preview = result })
+        }
+
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Spacer(Modifier.size(20.dp))
+        }
+    }
+
+    preview?.let { result ->
+        MediaPreviewDialog(
+            name = result.item.name,
+            path = result.item.path,
+            sizeBytes = result.item.sizeBytes,
+            mimeType = result.item.mimeType,
+            subtitle = "شباهت ${result.percent.toPersianDigits()}٪",
+            onDismiss = { preview = null },
+            onTrash = {
+                vm.moveToTrash(result)
+                preview = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun HeaderCard(state: SearchUiState) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent)
+    ) {
+        Column(
+            modifier = Modifier
+                .background(Brush.horizontalGradient(StorageGradient))
+                .fillMaxWidth()
+                .padding(18.dp)
+        ) {
+            Text(
+                "جست‌وجوی معنایی",
+                fontSize = 21.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+            Spacer(Modifier.size(6.dp))
+            Text(
+                "با جملهٔ خودت دنبال عکس، ویدیو و آهنگ بگرد؛ نه با اسم فایل.",
+                fontSize = 12.sp,
+                lineHeight = 19.sp,
+                color = Color.White.copy(alpha = 0.86f)
+            )
+            Spacer(Modifier.size(10.dp))
+            Text(
+                if (state.indexedCount > 0) {
+                    "${state.indexedCount.toPersianDigits()} مورد ایندکس شده"
+                } else {
+                    "ایندکس خالی است"
+                },
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = Color.White
+            )
+        }
+    }
+}
+
+@Composable
+private fun SetupCard(
+    title: String,
+    body: String,
+    button: String,
+    onClick: () -> Unit
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.size(6.dp))
+            Text(
+                body,
+                fontSize = 12.sp,
+                lineHeight = 19.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.size(12.dp))
+            Button(onClick = onClick) { Text(button) }
+        }
+    }
+}
+
+@Composable
+private fun IndexCard(state: SearchUiState, onStart: () -> Unit, onStop: () -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp)) {
+            if (state.indexing) {
+                val percent = (state.index.fraction * 100).toInt()
+                Text(
+                    "در حال ساخت ایندکس — ${percent.toPersianDigits()}٪",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(Modifier.size(8.dp))
+                LinearProgressIndicator(
+                    progress = { state.index.fraction },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.size(6.dp))
+                Text(
+                    "${state.index.done.toPersianDigits()} از " +
+                        "${state.index.total.toPersianDigits()} مورد" +
+                        (state.index.currentName?.let { " · $it" } ?: ""),
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.size(8.dp))
+                OutlinedButton(onClick = onStop) { Text("توقف") }
+            } else {
+                Text(
+                    "${state.indexedCount.toPersianDigits()} مورد آمادهٔ جست‌وجو",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(Modifier.size(4.dp))
+                Text(
+                    if (state.index.state == ir.jaroo.search.IndexState.PAUSED) {
+                        "ایندکس نیمه‌کاره است؛ با ادامه، فقط فایل‌های تازه ساخته می‌شوند."
+                    } else {
+                        "اگر فایل تازه‌ای اضافه شده، ایندکس را به‌روز کن."
+                    },
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.size(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onStart) { Text("به‌روزرسانی ایندکس") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KindChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label, fontSize = 11.sp) }
+    )
+}
+
+@Composable
+private fun ResultTile(result: RankedResult, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .aspectRatio(1f)
+            .clickable(onClick = onClick)
+    ) {
+        MediaThumb(
+            path = result.item.path,
+            mimeType = result.item.mimeType,
+            modifier = Modifier.fillMaxSize(),
+            corner = 12.dp
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(4.dp)
+                .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                .padding(horizontal = 6.dp, vertical = 2.dp)
+        ) {
+            Text(
+                "${result.percent.toPersianDigits()}٪",
+                fontSize = 9.sp,
+                color = Color.White
+            )
+        }
+        Text(
+            result.item.name,
+            fontSize = 9.sp,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(Color.Black.copy(alpha = 0.55f))
+                .padding(horizontal = 4.dp, vertical = 2.dp)
+        )
+    }
+}

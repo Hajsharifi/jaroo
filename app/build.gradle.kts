@@ -14,7 +14,7 @@ android {
         applicationId = "ir.jaroo"
         minSdk = 31
         targetSdk = 36
-        versionCode = 8
+        versionCode = 9
         versionName = "1.1.0"
         vectorDrawables.useSupportLibrary = true
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -74,7 +74,7 @@ android {
 
     kotlinOptions {
         jvmTarget = "17"
-        // LiteRT-LM 0.18.1 ships Kotlin 2.2 metadata; this project compiles with 2.0.
+        // LiteRT-LM ships Kotlin 2.2+ metadata; this project compiles with 2.0.
         freeCompilerArgs += listOf(
             "-Xopt-in=kotlin.RequiresOptIn",
             "-Xskip-metadata-version-check"
@@ -89,7 +89,7 @@ android {
 }
 
 /*
- * LiteRT-LM 0.18.1 depends on kotlinx-coroutines 1.11, whose Kotlin 2.2 metadata
+ * LiteRT-LM depends on kotlinx-coroutines 1.11, whose Kotlin 2.2 metadata
  * Room 2.6's bundled kotlinx-metadata (max 2.0) cannot read. Pin the coroutines
  * version this project is already compiled and tested against.
  */
@@ -128,12 +128,13 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.animation:animation")
     implementation("io.coil-kt:coil-compose:2.6.0")
+    implementation("io.coil-kt:coil-video:2.6.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.6.0")
-    implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.1")
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.19.1")
 
     ksp("androidx.room:room-compiler:2.6.1")
 

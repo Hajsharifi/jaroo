@@ -32,6 +32,7 @@ import ir.jaroo.ui.chat.ChatScreen
 import ir.jaroo.ui.dashboard.DashboardScreen
 import ir.jaroo.ui.lab.LabScreen
 import ir.jaroo.ui.models.ModelsScreen
+import ir.jaroo.ui.search.SearchScreen
 import ir.jaroo.ui.settings.SettingsScreen
 import ir.jaroo.ui.trash.TrashScreen
 
@@ -41,6 +42,7 @@ private val tabs = listOf(
     Tab("dashboard", "حافظه", "💾"),
     Tab("models", "مدل‌ها", "🧠"),
     Tab("chat", "دستیار", "💬"),
+    Tab("search", "جست‌وجو", "🔎"),
     Tab("trash", "سبد", "🗑"),
     Tab("settings", "تنظیمات", "⚙")
 )
@@ -126,6 +128,9 @@ fun JarooNavHost() {
             composable("chat") { ChatScreen(onOpenLab = { navController.navigate("lab") }) }
             composable("lab") { LabScreen(onBack = { navController.popBackStack() }) }
             composable("models") { ModelsScreen() }
+            composable("search") {
+                SearchScreen(onNavigateToModels = { navController.navigate("models") })
+            }
             composable("settings") { SettingsScreen() }
         }
     }

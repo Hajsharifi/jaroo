@@ -10,6 +10,9 @@ import ir.jaroo.scan.detect.ExactDuplicateDetector
 import ir.jaroo.scan.detect.FileCategory
 import ir.jaroo.scan.detect.FileHasherWrapper
 import ir.jaroo.scan.detect.HeuristicTaggers
+import ir.jaroo.scan.detect.ImageHashProvider
+import ir.jaroo.scan.detect.AndroidImageHashProvider
+import ir.jaroo.scan.detect.NearDuplicateDetector
 import ir.jaroo.scan.detect.TagConfig
 import ir.jaroo.scan.metadata.FileMeta
 import ir.jaroo.scan.metadata.MediaMetadataReader
@@ -35,6 +38,7 @@ class ScanCoordinator(
     private val scanRepository: ScanRepository,
     private val metadataReader: MediaMetadataReader,
     private val hasher: FileHasherWrapper = DefaultFileHasherWrapper,
+    private val imageHashes: ImageHashProvider = AndroidImageHashProvider,
     private val clock: () -> Long = System::currentTimeMillis,
     private val isCancelled: () -> Boolean = { false },
     private val progressEvery: Int = 25
@@ -136,6 +140,19 @@ class ScanCoordinator(
 
         val duplicatePaths = duplicates.flatMap { it.files }.map { it.path }.toSet()
 
+        val nearDuplicatePaths = try {
+            val hashes = hashed
+                .filter { it.meta?.mimeType?.startsWith("image/") == true }
+                .mapNotNull { item -> item.perceptualHash?.let { item.raw.path to it } }
+                .toMap()
+            NearDuplicateDetector.group(hashes)
+                .flatMap { it }
+                .toSet()
+        } catch (t: Throwable) {
+            errors++
+            emptySet()
+        }
+
         onProgress(
             ScanProgressCalculator.at(
                 ScanPhase.DUPLICATES, 1f, filesSeen, totalFiles, bytesScanned, null
@@ -144,7 +161,12 @@ class ScanCoordinator(
 
         val tagStartedAt = clock()
         hashed.forEachIndexed { index, item ->
-            persist(item, item.raw.path in duplicatePaths, sessionId)
+            persist(
+                item = item,
+                isDuplicate = item.raw.path in duplicatePaths,
+                isNearDuplicate = item.raw.path in nearDuplicatePaths,
+                sessionId = sessionId
+            )
             val done = index + 1
             if (shouldReport(done)) {
                 val rate = ScanProgressCalculator.rate(done, clock() - tagStartedAt)
@@ -252,14 +274,20 @@ class ScanCoordinator(
         return collected.mapIndexed { index, item ->
             val stored = existing[item.raw.path]
             val reused = item.unchanged && stored?.hashFull != null && stored.hashPrefix != null
+            val isImage = item.meta?.mimeType?.startsWith("image/") == true
             val result = if (reused) {
-                item.copy(hashFull = stored?.hashFull, hashPrefix = stored?.hashPrefix)
+                item.copy(
+                    hashFull = stored?.hashFull,
+                    hashPrefix = stored?.hashPrefix,
+                    perceptualHash = if (isImage) stored?.perceptualHash else null
+                )
             } else {
                 try {
                     val file = File(item.raw.path)
                     item.copy(
                         hashPrefix = hasher.partialHash(file),
-                        hashFull = hasher.fullHash(file)
+                        hashFull = hasher.fullHash(file),
+                        perceptualHash = if (isImage) imageHashes.perceptualHash(item.raw.path) else null
                     )
                 } catch (t: Throwable) {
                     onError()
@@ -284,7 +312,12 @@ class ScanCoordinator(
         }
     }
 
-    private suspend fun persist(item: EnrichedFile, isDuplicate: Boolean, sessionId: Long) {
+    private suspend fun persist(
+        item: EnrichedFile,
+        isDuplicate: Boolean,
+        isNearDuplicate: Boolean,
+        sessionId: Long
+    ) {
         val tags = HeuristicTaggers.tagsFor(
             file = item.raw,
             meta = item.meta,
@@ -294,6 +327,7 @@ class ScanCoordinator(
         ).toMutableSet()
 
         if (isDuplicate) tags += FileCategory.DUPLICATE_EXACT
+        if (isNearDuplicate) tags += FileCategory.DUPLICATE_NEAR
 
         val entity = ScannedFile(
             id = item.id ?: 0,
@@ -307,6 +341,7 @@ class ScanCoordinator(
             durationMs = item.meta?.durationMs,
             hashPrefix = item.hashPrefix,
             hashFull = item.hashFull,
+            perceptualHash = item.perceptualHash,
             scanSessionId = sessionId
         )
 
@@ -374,7 +409,8 @@ class ScanCoordinator(
         val id: Long?,
         val unchanged: Boolean,
         val hashFull: String? = null,
-        val hashPrefix: String? = null
+        val hashPrefix: String? = null,
+        val perceptualHash: Long? = null
     )
 
     companion object {

@@ -85,7 +85,40 @@ fun ModelsScreen() {
             }
         }
 
-        items(state.rows, key = { it.info.id }) { row ->
+        items(state.rows.filter { !it.info.isEmbedding }, key = { it.info.id }) { row ->
+            ModelCard(
+                row = row,
+                onDownload = { vm.download(row.info) },
+                onCancel = { vm.cancelDownload(row.info) },
+                onActivate = { vm.activate(row.info) },
+                onDelete = { vm.delete(row.info) },
+                onTest = { vm.testModel(row.info) },
+                onOpenPage = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(row.info.homepage))
+                        )
+                    }
+                }
+            )
+        }
+
+        item {
+            Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Text("مدل جست‌وجوی معنایی", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.size(4.dp))
+                Text(
+                    "این مدل جدا از مدل چت است و فقط وقتی استفاده می‌شود که خودت " +
+                        "ایندکس بسازی یا جست‌وجو کنی. متن، عکس و صدا را در یک فضا " +
+                        "قرار می‌دهد؛ برای همین با یک جمله می‌شود هر سه را پیدا کرد.",
+                    fontSize = 12.sp,
+                    lineHeight = 19.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        items(state.rows.filter { it.info.isEmbedding }, key = { it.info.id }) { row ->
             ModelCard(
                 row = row,
                 onDownload = { vm.download(row.info) },
@@ -141,7 +174,7 @@ private fun ModelCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(info.displayName, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.size(8.dp))
-                if (row.active) {
+                if (row.active && !info.isEmbedding) {
                     AssistChip(onClick = {}, label = { Text("فعال", fontSize = 11.sp) })
                 } else if (row.installed) {
                     Text(
@@ -149,6 +182,8 @@ private fun ModelCard(
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.primary
                     )
+                } else if (info.recommended) {
+                    AssistChip(onClick = {}, label = { Text("پیشنهادی", fontSize = 11.sp) })
                 }
             }
             Spacer(Modifier.size(4.dp))
@@ -161,10 +196,29 @@ private fun ModelCard(
             }
             Spacer(Modifier.size(6.dp))
             Text(
-                "${info.sizeBytes.formatBytesPrecise()} · لایسنس ${info.license}",
+                "${info.sizeBytes.formatBytesPrecise()} · لایسنس ${info.license}" +
+                    if (info.requiredRamGb > 0) " · حافظهٔ لازم حدود ${info.requiredRamGb.toPersianDigits()} گیگ" else "",
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            if (info.requiredRamGb >= 12) {
+                Spacer(Modifier.size(8.dp))
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer
+                    )
+                ) {
+                    Text(
+                        "⚠ این مدل بزرگ است؛ روی گوشی ۸ گیگابایتی احتمال بالا نیامدنش زیاد است. " +
+                            "قبل از حذف مدل فعلی مطمئن شو به آن نیاز نداری.",
+                        fontSize = 11.sp,
+                        lineHeight = 18.sp,
+                        modifier = Modifier.padding(10.dp),
+                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                    )
+                }
+            }
 
             if (row.downloading) {
                 Spacer(Modifier.size(10.dp))
@@ -191,7 +245,7 @@ private fun ModelCard(
                     if (!row.installed) {
                         Button(onClick = onDownload) { Text("دانلود") }
                     } else {
-                        if (!row.active) {
+                        if (!row.active && !info.isEmbedding) {
                             Button(onClick = onActivate) { Text("فعال‌سازی") }
                         }
                         OutlinedButton(onClick = onTest) { Text("آزمایش") }

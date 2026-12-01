@@ -29,10 +29,15 @@ data class CategoryUiState(
     val busy: Boolean = false,
     val message: String? = null,
     val isWarningCategory: Boolean = false,
-    val hint: String? = null
+    val hint: String? = null,
+    val keepIds: Set<Long> = emptySet(),
+    val suggestedDeleteIds: Set<Long> = emptySet()
 ) {
     val selectedBytes: Long
         get() = SelectionCalculator.selectedBytes(selectedIds, files)
+
+    val hasAdvice: Boolean
+        get() = keepIds.isNotEmpty() || suggestedDeleteIds.isNotEmpty()
 }
 
 class CategoryViewModel(application: Application) : AndroidViewModel(application) {
@@ -78,8 +83,13 @@ class CategoryViewModel(application: Application) : AndroidViewModel(application
             val files = withContext(Dispatchers.IO) {
                 SelectionCalculator.dedupeByPath(fileRepo.filesByTag(tag, session.id))
             }
+            val advice = withContext(Dispatchers.Default) {
+                DuplicateAdvisor.advise(files, tag)
+            }
             _state.value = _state.value.copy(
                 files = files,
+                keepIds = advice.keepIds,
+                suggestedDeleteIds = advice.suggestedDeleteIds,
                 selectedIds = _state.value.selectedIds.filter { id -> files.any { it.id == id } }.toSet()
             )
         }
@@ -101,17 +111,41 @@ class CategoryViewModel(application: Application) : AndroidViewModel(application
         _state.value = _state.value.copy(selectedIds = all)
     }
 
+    /** Selects the copies the advisor suggests removing, never the kept one. */
+    fun selectSuggested() {
+        val suggested = _state.value.suggestedDeleteIds
+        if (suggested.isEmpty()) return
+        _state.value = _state.value.copy(
+            selectedIds = if (_state.value.selectedIds.containsAll(suggested)) {
+                emptySet()
+            } else {
+                suggested
+            }
+        )
+    }
+
     fun moveSelectedToTrash() {
         val selected = _state.value.files.filter { it.id in _state.value.selectedIds }
         if (selected.isEmpty()) return
+        trash(selected)
+    }
 
+    /** Trashes exactly one file, leaving any other selection untouched. */
+    fun trashSingle(id: Long) {
+        val file = _state.value.files.firstOrNull { it.id == id } ?: return
+        trash(listOf(file))
+    }
+
+    private fun trash(files: List<ScannedFile>) {
+        if (files.isEmpty()) return
+        val ids = files.map { it.id }.toSet()
         viewModelScope.launch {
             _state.value = _state.value.copy(busy = true, message = null)
-            val result = withContext(Dispatchers.IO) { trashManager.moveToTrash(selected) }
-            val remaining = _state.value.files.filterNot { it.id in _state.value.selectedIds }
+            val result = withContext(Dispatchers.IO) { trashManager.moveToTrash(files) }
+            val remaining = _state.value.files.filterNot { it.id in ids }
             _state.value = _state.value.copy(
                 files = remaining,
-                selectedIds = emptySet(),
+                selectedIds = _state.value.selectedIds - ids,
                 busy = false,
                 message = "${result.moved} فایل به سبد بازیافت منتقل شد" +
                     if (result.failed > 0) " (${result.failed} ناموفق)" else ""

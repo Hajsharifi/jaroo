@@ -1,0 +1,272 @@
+package ir.jaroo.ui.search
+
+import android.app.Application
+import android.os.Environment
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import ir.jaroo.ai.EmbeddingProvider
+import ir.jaroo.ai.EngineProvider
+import ir.jaroo.ai.ModelCatalog
+import ir.jaroo.data.db.JarooDatabase
+import ir.jaroo.data.repo.FileRepository
+import ir.jaroo.data.repo.ScanRepository
+import ir.jaroo.data.repo.TrashRepository
+import ir.jaroo.di.DatabaseModule
+import ir.jaroo.search.IndexProgress
+import ir.jaroo.search.IndexState
+import ir.jaroo.search.RankedResult
+import ir.jaroo.search.SearchKind
+import ir.jaroo.search.SearchRanker
+import ir.jaroo.search.SemanticIndexer
+import ir.jaroo.trash.AndroidMediaStoreNotifier
+import ir.jaroo.trash.TrashManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+data class SearchUiState(
+    val modelInstalled: Boolean = false,
+    val modelLoaded: Boolean = false,
+    val indexedCount: Int = 0,
+    val index: IndexProgress = IndexProgress(),
+    val query: String = "",
+    val kind: SearchKind = SearchKind.ALL,
+    val results: List<RankedResult> = emptyList(),
+    val searching: Boolean = false,
+    val busy: Boolean = false,
+    val message: String? = null
+) {
+    val indexing: Boolean
+        get() = index.state == IndexState.RUNNING
+
+    val indexReady: Boolean
+        get() = indexedCount > 0
+}
+
+class SearchViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val db: JarooDatabase by lazy { DatabaseModule.provideDatabase(application) }
+    private val fileRepo by lazy { FileRepository(db) }
+    private val scanRepo by lazy { ScanRepository(db) }
+    private val trashRepo by lazy { TrashRepository(db) }
+    private val semanticDao by lazy { db.semanticDao() }
+
+    private val embedding = EmbeddingProvider.engine
+    private val indexer by lazy {
+        SemanticIndexer(fileRepo, scanRepo, semanticDao, embedding)
+    }
+
+    private val trashManager by lazy {
+        TrashManager(
+            trashRoot = File(
+                Environment.getExternalStorageDirectory(),
+                "Android/media/${getApplication<Application>().packageName}/trash"
+            ),
+            repository = trashRepo,
+            notifier = AndroidMediaStoreNotifier(getApplication())
+        )
+    }
+
+    private var indexJob: Job? = null
+    private var lastQueryVector: FloatArray? = null
+
+    private val _state = MutableStateFlow(SearchUiState())
+    val state: StateFlow<SearchUiState> = _state.asStateFlow()
+
+    init {
+        refresh()
+    }
+
+    fun refresh() {
+        viewModelScope.launch {
+            val info = ModelCatalog.defaultEmbedding
+            val installed = modelFile(info).let { it.isFile && it.length() > 0 }
+            val count = withContext(Dispatchers.IO) { semanticDao.count() }
+            _state.update {
+                it.copy(
+                    modelInstalled = installed,
+                    modelLoaded = embedding.isLoaded,
+                    indexedCount = count
+                )
+            }
+        }
+    }
+
+    fun startIndexing() {
+        if (indexJob?.isActive == true) return
+        val info = ModelCatalog.defaultEmbedding
+        if (!modelFile(info).isFile) {
+            _state.update {
+                it.copy(message = "اول مدل جست‌وجو را از تب «مدل‌ها» دانلود کن.")
+            }
+            return
+        }
+
+        indexJob = viewModelScope.launch {
+            _state.update {
+                it.copy(busy = true, message = null, index = IndexProgress(state = IndexState.RUNNING))
+            }
+
+            // The chat model has to go: both together do not fit in memory.
+            val chatWasLoaded = EngineProvider.engine.isLoaded
+            val loaded = EmbeddingProvider.ensureLoaded(modelFile(info).absolutePath)
+            if (!loaded) {
+                _state.update {
+                    it.copy(
+                        busy = false,
+                        index = IndexProgress(state = IndexState.ERROR),
+                        message = "مدل جست‌وجو بالا نیامد — ${embedding.lastError ?: "دلیل نامشخص"}"
+                    )
+                }
+                return@launch
+            }
+
+            if (chatWasLoaded) {
+                _state.update {
+                    it.copy(message = "برای آزادسازی حافظه، مدل چت بسته شد؛ با برگشت به چت دوباره بار می‌شود.")
+                }
+            }
+
+            val summary = indexer.run(
+                modelId = info.id,
+                dimension = EMBEDDING_DIM,
+                onProgress = { progress ->
+                    _state.update { it.copy(index = progress) }
+                }
+            )
+
+            val count = withContext(Dispatchers.IO) { semanticDao.count() }
+            _state.update {
+                it.copy(
+                    busy = false,
+                    indexedCount = count,
+                    modelLoaded = embedding.isLoaded,
+                    message = when {
+                        summary.cancelled -> "ایندکس متوقف شد؛ هر وقت خواستی ادامه بده."
+                        summary.lastError != null && summary.added == 0 -> summary.lastError
+                        else -> "ایندکس آماده است."
+                    }
+                )
+            }
+        }
+    }
+    fun stopIndexing() {
+        indexJob?.cancel()
+        _state.update { it.copy(index = it.index.copy(state = IndexState.PAUSED)) }
+    }
+
+    fun onQueryChange(value: String) {
+        _state.update { it.copy(query = value) }
+    }
+
+    fun submit() {
+        val query = _state.value.query.trim()
+        if (query.isEmpty()) return
+        if (_state.value.indexedCount == 0) {
+            _state.update { it.copy(message = "اول ایندکس را بساز؛ بعد می‌توانی جست‌وجو کنی.") }
+            return
+        }
+
+        viewModelScope.launch {
+            _state.update { it.copy(searching = true, message = null) }
+            val info = ModelCatalog.defaultEmbedding
+            if (!EmbeddingProvider.ensureLoaded(modelFile(info).absolutePath)) {
+                _state.update {
+                    it.copy(
+                        searching = false,
+                        message = "مدل جست‌وجو بارگذاری نشد — ${embedding.lastError ?: "دلیل نامشخص"}"
+                    )
+                }
+                return@launch
+            }
+
+            val vector = embedding.embedText(query)
+            if (vector == null) {
+                _state.update {
+                    it.copy(
+                        searching = false,
+                        message = "پرسشت به بردار تبدیل نشد — ${embedding.lastError ?: "دلیل نامشخص"}"
+                    )
+                }
+                return@launch
+            }
+
+            lastQueryVector = vector
+            val results = withContext(Dispatchers.IO) {
+                SearchRanker.rank(vector, semanticDao.all(), _state.value.kind)
+            }
+            _state.update { it.copy(searching = false, results = results, modelLoaded = true) }
+        }
+    }
+
+    fun setKind(kind: SearchKind) {
+        val vector = lastQueryVector
+        _state.update { it.copy(kind = kind) }
+        if (vector == null) return
+        viewModelScope.launch {
+            val results = withContext(Dispatchers.IO) {
+                SearchRanker.rank(vector, semanticDao.all(), kind)
+            }
+            _state.update { it.copy(results = results) }
+        }
+    }
+
+    fun moveToTrash(result: RankedResult) {
+        viewModelScope.launch {
+            val file = withContext(Dispatchers.IO) { fileRepo.getFileById(result.item.fileId) }
+            if (file == null) {
+                _state.update { it.copy(message = "این فایل دیگر در فهرست اسکن نیست.") }
+                return@launch
+            }
+            val outcome = withContext(Dispatchers.IO) {
+                trashManager.moveToTrash(listOf(file))
+            }
+            if (outcome.moved > 0) {
+                withContext(Dispatchers.IO) { semanticDao.deleteByPath(result.item.path) }
+                val remaining = _state.value.results.filterNot { it.item.path == result.item.path }
+                val count = withContext(Dispatchers.IO) { semanticDao.count() }
+                _state.update {
+                    it.copy(
+                        results = remaining,
+                        indexedCount = count,
+                        message = "به سبد بازیافت منتقل شد."
+                    )
+                }
+            } else {
+                _state.update { it.copy(message = "انتقال به سبد ممکن نشد.") }
+            }
+        }
+    }
+
+    fun clearMessage() {
+        _state.update { it.copy(message = null) }
+    }
+
+    fun clearIndex() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { semanticDao.clear() }
+            lastQueryVector = null
+            _state.update {
+                it.copy(indexedCount = 0, results = emptyList(), index = IndexProgress())
+            }
+        }
+    }
+
+    override fun onCleared() {
+        indexJob?.cancel()
+        super.onCleared()
+    }
+
+    private fun modelFile(info: ir.jaroo.ai.ModelInfo): File =
+        File(getApplication<Application>().filesDir, "models/${info.effectiveFileName}")
+
+    private companion object {
+        const val EMBEDDING_DIM = 256
+    }
+}

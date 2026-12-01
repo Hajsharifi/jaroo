@@ -50,4 +50,28 @@ class ModelCatalogTest {
     fun unknownIdReturnsNull() {
         assertEquals(null, ModelCatalog.byId("does-not-exist"))
     }
+
+    @Test
+    fun everyChatModelIsUsableForChatAndTheEmbedderIsNot() {
+        assertTrue(ModelCatalog.chatModels.isNotEmpty())
+        assertTrue(ModelCatalog.chatModels.none { it.isEmbedding })
+        assertEquals(1, ModelCatalog.embeddingModels.size)
+        assertTrue(ModelCatalog.defaultEmbedding.isEmbedding)
+        assertTrue(ModelCatalog.defaultEmbedding.supportsAudio)
+        assertEquals(null, ModelCatalog.chatModelById(ModelCatalog.defaultEmbedding.id))
+    }
+
+    @Test
+    fun heavyModelWarnsAboutMemory() {
+        val e4b = ModelCatalog.byId("gemma-4-e4b-it")
+        assertTrue(e4b != null)
+        assertTrue(e4b!!.sizeBytes > ModelCatalog.default.sizeBytes)
+        assertTrue(e4b.requiredRamGb >= 12)
+    }
+
+    @Test
+    fun suppliedHashesAreUniquePerModel() {
+        val hashes = ModelCatalog.all.map { it.sha256 }
+        assertEquals(hashes.size, hashes.toSet().size)
+    }
 }

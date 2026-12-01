@@ -12,6 +12,8 @@ object EngineProvider {
     val engine: LiteRtLlmEngine by lazy { LiteRtLlmEngine() }
 
     suspend fun ensureLoaded(modelPath: String, vision: Boolean = false): Boolean {
+        // The search model and the chat model never share memory.
+        if (EmbeddingProvider.engine.isLoaded) EmbeddingProvider.unload()
         if (vision) return engine.loadWithVision(modelPath)
         if (engine.isLoaded && engine.modelId == File(modelPath).nameWithoutExtension) return true
         return engine.load(modelPath)
