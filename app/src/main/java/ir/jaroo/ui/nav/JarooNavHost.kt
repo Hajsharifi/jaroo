@@ -30,6 +30,7 @@ import androidx.navigation.navArgument
 import ir.jaroo.ui.category.CategoryScreen
 import ir.jaroo.ui.chat.ChatScreen
 import ir.jaroo.ui.dashboard.DashboardScreen
+import ir.jaroo.ui.lab.LabScreen
 import ir.jaroo.ui.models.ModelsScreen
 import ir.jaroo.ui.settings.SettingsScreen
 import ir.jaroo.ui.trash.TrashScreen
@@ -122,7 +123,8 @@ fun JarooNavHost() {
                 CategoryScreen(tag = tag, onBack = { navController.popBackStack() })
             }
             composable("trash") { TrashScreen() }
-            composable("chat") { ChatScreen() }
+            composable("chat") { ChatScreen(onOpenLab = { navController.navigate("lab") }) }
+            composable("lab") { LabScreen(onBack = { navController.popBackStack() }) }
             composable("models") { ModelsScreen() }
             composable("settings") { SettingsScreen() }
         }

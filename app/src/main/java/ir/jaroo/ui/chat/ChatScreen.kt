@@ -23,16 +23,21 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import android.speech.tts.TextToSpeech
 import ir.jaroo.util.toPersianDigits
+import java.util.Locale
 import kotlin.math.roundToInt
 
 private val suggestions = listOf(
@@ -43,10 +48,29 @@ private val suggestions = listOf(
 )
 
 @Composable
-fun ChatScreen() {
+fun ChatScreen(onOpenLab: () -> Unit = {}) {
     val vm: ChatViewModel = viewModel()
     val state by vm.state.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
+    val context = LocalContext.current
+    val tts = remember { TextToSpeech(context) { } }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching { tts.stop() }
+            runCatching { tts.shutdown() }
+        }
+    }
+
+    val speak: (String) -> Unit = { text ->
+        runCatching {
+            val persian = Locale.forLanguageTag("fa-IR")
+            if (tts.isLanguageAvailable(persian) >= TextToSpeech.LANG_AVAILABLE) {
+                tts.language = persian
+            }
+            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jaroo")
+        }
+    }
 
     LaunchedEffect(Unit) { vm.refreshModel() }
 
@@ -80,6 +104,7 @@ fun ChatScreen() {
                     )
                 }
             }
+            TextButton(onClick = onOpenLab) { Text("آزمایشگاه", fontSize = 12.sp) }
             TextButton(onClick = vm::toggleParams) { Text("پارامترها", fontSize = 12.sp) }
             TextButton(onClick = vm::clearHistory) { Text("پاک‌کردن", fontSize = 12.sp) }
         }
@@ -121,7 +146,7 @@ fun ChatScreen() {
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(state.messages, key = { it.id }) { message ->
-                    MessageBubble(message)
+                    MessageBubble(message, onSpeak = speak)
                 }
             }
         }
@@ -220,7 +245,7 @@ private fun ParamRow(label: String, value: String, slider: @Composable () -> Uni
 }
 
 @Composable
-private fun MessageBubble(message: ChatEntry) {
+private fun MessageBubble(message: ChatEntry, onSpeak: (String) -> Unit) {
     val isUser = message.role == ChatEntry.Role.USER
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -257,6 +282,12 @@ private fun MessageBubble(message: ChatEntry) {
                         fontSize = 10.sp,
                         color = MaterialTheme.colorScheme.tertiary
                     )
+                }
+                if (!isUser && message.text.isNotBlank()) {
+                    TextButton(
+                        onClick = { onSpeak(message.text) },
+                        modifier = Modifier.align(Alignment.End)
+                    ) { Text("🔊 خواندن", fontSize = 10.sp) }
                 }
             }
         }
