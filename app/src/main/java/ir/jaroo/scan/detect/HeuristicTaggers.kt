@@ -1,5 +1,8 @@
 package ir.jaroo.scan.detect
 
+import ir.jaroo.scan.FileKind
+import ir.jaroo.scan.FileKinds
+
 /** Recommendation categories the scanner can assign to a file. */
 enum class FileCategory {
     DUPLICATE_EXACT,
@@ -9,6 +12,7 @@ enum class FileCategory {
     LARGE_FILE,
     LARGE_VIDEO,
     OLD_DOWNLOAD,
+    OLD_ARCHIVE,
     INSTALLED_APK,
     OTHER_APP_MEDIA,
     EMPTY_FOLDER
@@ -18,6 +22,7 @@ enum class FileCategory {
 data class TagConfig(
     val screenshotMaxAgeDays: Int = 30,
     val downloadMaxAgeDays: Int = 90,
+    val archiveMaxAgeDays: Int = 180,
     val largeFileBytes: Long = 100L * 1024 * 1024,
     val largeVideoBytes: Long = 200L * 1024 * 1024,
     val blurThreshold: Double = 80.0,
@@ -55,6 +60,12 @@ object HeuristicTaggers {
 
         if (isUnderDownload(lowerPath) && ageDays >= config.downloadMaxAgeDays) {
             tags += FileCategory.OLD_DOWNLOAD
+        }
+
+        if (FileKinds.of(name, meta?.mimeType) == FileKind.ARCHIVE &&
+            ageDays >= config.archiveMaxAgeDays
+        ) {
+            tags += FileCategory.OLD_ARCHIVE
         }
 
         if (file.sizeBytes >= config.largeFileBytes) {

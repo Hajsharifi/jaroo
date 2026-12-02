@@ -48,6 +48,12 @@ object CategoryCatalog {
             "فایل‌های پوشهٔ دانلود که مدت‌هاست دست نخورده‌اند؛ اغلب یک‌بار مصرف بوده‌اند.",
             priority = 40
         ),
+        FileCategory.OLD_ARCHIVE.name to Info(
+            "آرشیوهای قدیمی",
+            "فایل‌های zip، rar و 7z که مدت زیادی دست نخورده‌اند؛ اگر محتوایش را " +
+                "لازم نداری، فضای خوبی آزاد می‌شود.",
+            priority = 35
+        ),
         FileCategory.INSTALLED_APK.name to Info(
             "APK نصب‌شده",
             "این بسته‌ها قبلاً نصب شده‌اند؛ نگه‌داشتن فایل APK معمولاً لازم نیست.",
@@ -74,6 +80,7 @@ object CategoryCatalog {
         FileCategory.BLURRY.name,
         FileCategory.OLD_SCREENSHOT.name,
         FileCategory.OLD_DOWNLOAD.name,
+        FileCategory.OLD_ARCHIVE.name,
         FileCategory.INSTALLED_APK.name,
         FileCategory.OTHER_APP_MEDIA.name,
         FileCategory.EMPTY_FOLDER.name

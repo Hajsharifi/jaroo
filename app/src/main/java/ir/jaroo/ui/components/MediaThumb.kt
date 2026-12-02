@@ -163,10 +163,24 @@ fun MediaPreviewDialog(
                         .weight(1f),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (mimeType?.startsWith("audio/") == true) {
-                        AudioPreview(path = path)
-                    } else {
-                        AsyncImage(
+                    val lowerMime = mimeType?.lowercase()
+                    when {
+                        lowerMime?.startsWith("audio/") == true -> AudioPreview(path)
+                        lowerMime == "application/vnd.android.package-archive" ||
+                            name.endsWith(".apk", ignoreCase = true) -> ApkPreview(path)
+                        lowerMime == "application/zip" ||
+                            lowerMime == "application/x-zip-compressed" ||
+                            lowerMime == "application/x-rar-compressed" ||
+                            lowerMime == "application/x-7z-compressed" ||
+                            name.endsWith(".zip", ignoreCase = true) ||
+                            name.endsWith(".rar", ignoreCase = true) ||
+                            name.endsWith(".7z", ignoreCase = true) -> ArchivePreview(path)
+                        lowerMime == "application/pdf" ||
+                            name.endsWith(".pdf", ignoreCase = true) -> PdfPreview(path)
+                        lowerMime?.startsWith("text/") == true ||
+                            lowerMime == "application/json" ||
+                            lowerMime == "application/xml" -> TextPreview(path)
+                        else -> AsyncImage(
                             model = ImageRequest.Builder(LocalContext.current)
                                 .data(File(path))
                                 .crossfade(true)

@@ -64,6 +64,30 @@ class HeuristicTaggersTest {
     }
 
     @Test
+    fun oldArchiveDetected() {
+        val f = file("/storage/emulated/0/Documents/backup.zip", ageDays = 200)
+        assertTrue(
+            FileCategory.OLD_ARCHIVE in tags(f, FileMeta(mimeType = "application/zip"))
+        )
+    }
+
+    @Test
+    fun freshArchiveIsNotAnOldArchive() {
+        val f = file("/storage/emulated/0/Documents/backup.zip", ageDays = 10)
+        assertFalse(
+            FileCategory.OLD_ARCHIVE in tags(f, FileMeta(mimeType = "application/zip"))
+        )
+    }
+
+    @Test
+    fun anOldDocumentIsNotAnOldArchive() {
+        val f = file("/storage/emulated/0/Documents/report.pdf", ageDays = 400)
+        assertFalse(
+            FileCategory.OLD_ARCHIVE in tags(f, FileMeta(mimeType = "application/pdf"))
+        )
+    }
+
+    @Test
     fun largeFileDetected() {
         val f = file("/storage/emulated/0/Movies/movie.mp4", size = 150L * 1024 * 1024)
         assertTrue(FileCategory.LARGE_FILE in tags(f))

@@ -19,6 +19,7 @@ object ChatRouter {
         "LARGE_VIDEO" to listOf("ویدیو", "فیلم"),
         "LARGE_FILE" to listOf("فایل بزرگ", "فایل‌های بزرگ", "حجم زیاد"),
         "OLD_DOWNLOAD" to listOf("دانلود"),
+        "OLD_ARCHIVE" to listOf("آرشیو", "zip قدیمی", "rar", "7z"),
         "INSTALLED_APK" to listOf("apk", "بسته"),
         "OTHER_APP_MEDIA" to listOf("واتساپ", "تلگرام", "اپ دیگر", "اپ‌های", "اپها", "اپ های"),
         "EMPTY_FOLDER" to listOf("پوشهٔ خالی", "پوشه خالی")
