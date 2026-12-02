@@ -17,6 +17,7 @@ import ir.jaroo.data.repo.SettingsRepository
 import ir.jaroo.di.DatabaseModule
 import ir.jaroo.scan.DataStoreScanProgressStore
 import ir.jaroo.scan.FileEnumerator
+import ir.jaroo.scan.PackageManagerApkInspector
 import ir.jaroo.scan.ScanConfig
 import ir.jaroo.scan.ScanCoordinator
 import ir.jaroo.scan.ScanPhase
@@ -126,6 +127,7 @@ class ScanService : Service() {
                     metadataReader = AndroidMediaMetadataReader(),
                     hasher = DefaultFileHasherWrapper,
                     emptyFolderRepository = EmptyFolderRepository(db),
+                    apkInspector = PackageManagerApkInspector(this@ScanService),
                     isCancelled = { cancelled.get() || batteryWantsPause() }
                 )
 

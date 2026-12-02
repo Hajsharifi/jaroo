@@ -40,6 +40,14 @@ class ScanCoordinatorTest {
         override suspend fun read(path: String): FileMeta? = FileMeta(mimeType = "image/jpeg")
     }
 
+    private class FakeApkInspector(
+        private val installed: Set<String>,
+        private val names: Map<String, String>
+    ) : ApkInspector {
+        override fun installedPackages() = installed
+        override fun packageName(apkPath: String) = names[apkPath]
+    }
+
     private class CountingHasher : FileHasherWrapper {
         var partialCalls = 0
         var fullCalls = 0
@@ -87,6 +95,7 @@ class ScanCoordinatorTest {
             ir.jaroo.scan.detect.AndroidImageHashProvider,
         metadataReader: MediaMetadataReader = FakeMetadataReader(),
         emptyFolders: EmptyFolderRepository? = null,
+        apkInspector: ApkInspector? = null,
         cancelled: () -> Boolean = { false },
         clock: () -> Long = System::currentTimeMillis
     ) = ScanCoordinator(
@@ -99,12 +108,32 @@ class ScanCoordinatorTest {
         hasher = hasher,
         imageHashes = imageHashes,
         emptyFolderRepository = emptyFolders,
+        apkInspector = apkInspector,
         clock = clock,
         isCancelled = cancelled,
         progressEvery = 1
     )
 
 
+
+
+    @Test
+    fun tagsOnlyApksWhosePackageIsInstalled() = runBlocking {
+        val installed = write("Download/installed.apk", size = 2048)
+        val other = write("Download/other.apk", size = 2048)
+        val inspector = FakeApkInspector(
+            installed = setOf("com.example.app"),
+            names = mapOf(
+                installed.absolutePath to "com.example.app",
+                other.absolutePath to "com.example.other"
+            )
+        )
+
+        coordinator(apkInspector = inspector).scan(sessionId)
+
+        val tagged = fileRepo.filesByTag("INSTALLED_APK", sessionId).map { it.path }
+        assertEquals(listOf(installed.absolutePath), tagged)
+    }
 
     @Test
     fun completeScanPersistsEmptyFolders() = runBlocking {

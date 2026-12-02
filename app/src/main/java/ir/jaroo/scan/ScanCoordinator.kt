@@ -43,6 +43,7 @@ class ScanCoordinator(
     private val hasher: FileHasherWrapper = DefaultFileHasherWrapper,
     private val imageHashes: ImageHashProvider = AndroidImageHashProvider,
     private val emptyFolderRepository: EmptyFolderRepository? = null,
+    private val apkInspector: ApkInspector? = null,
     private val clock: () -> Long = System::currentTimeMillis,
     private val isCancelled: () -> Boolean = { false },
     private val progressEvery: Int = 25
@@ -175,12 +176,19 @@ class ScanCoordinator(
         )
 
         val tagStartedAt = clock()
+        val installedPackages = runCatching { apkInspector?.installedPackages() }
+            .getOrNull()
+            .orEmpty()
         hashed.forEachIndexed { index, item ->
             persist(
                 item = item,
                 isDuplicate = item.raw.path in duplicatePaths,
                 isNearDuplicate = item.raw.path in nearDuplicatePaths,
-                sessionId = sessionId
+                sessionId = sessionId,
+                installedPackages = installedPackages,
+                apkPackageResolver = { path ->
+                    runCatching { apkInspector?.packageName(path) }.getOrNull()
+                }
             )
             val done = index + 1
             if (shouldReport(done)) {
@@ -421,14 +429,17 @@ class ScanCoordinator(
         item: EnrichedFile,
         isDuplicate: Boolean,
         isNearDuplicate: Boolean,
-        sessionId: Long
+        sessionId: Long,
+        installedPackages: Set<String>,
+        apkPackageResolver: (String) -> String?
     ) {
         val tags = HeuristicTaggers.tagsFor(
             file = item.raw,
             meta = item.meta,
             nowMs = clock(),
             config = tagConfig,
-            installedPackages = emptySet()
+            installedPackages = installedPackages,
+            apkPackageResolver = apkPackageResolver
         ).toMutableSet()
 
         if (isDuplicate) tags += FileCategory.DUPLICATE_EXACT
