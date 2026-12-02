@@ -18,6 +18,7 @@ import ir.jaroo.ai.LiteRtLlmEngine
 import ir.jaroo.ai.LlmEngine
 import ir.jaroo.ai.ModelStore
 import ir.jaroo.ai.PromptTemplates
+import ir.jaroo.ai.RestoreIntent
 import ir.jaroo.ai.ScanContextBuilder
 import ir.jaroo.ai.ScanSummary
 import ir.jaroo.ai.tools.StorageToolSet
@@ -26,6 +27,7 @@ import ir.jaroo.ui.category.CleanupPlan
 import ir.jaroo.ui.category.CleanupPlanner
 import com.google.ai.edge.litertlm.tool
 import ir.jaroo.data.db.JarooDatabase
+import ir.jaroo.data.db.entity.TrashEntry
 import ir.jaroo.data.repo.FileRepository
 import ir.jaroo.data.repo.ScanRepository
 import ir.jaroo.data.repo.SettingsRepository
@@ -85,7 +87,9 @@ data class ChatUiState(
     val params: ChatParams = ChatParams(),
     val error: String? = null,
     val pendingPlan: CleanupPlan? = null,
-    val planBusy: Boolean = false
+    val planBusy: Boolean = false,
+    val pendingRestore: TrashEntry? = null,
+    val restoreBusy: Boolean = false
 )
 
 class ChatViewModel(application: Application) : AndroidViewModel(application) {
@@ -224,6 +228,17 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun send() {
         val question = _state.value.input.trim()
         if (question.isEmpty() || _state.value.streaming) return
+
+        if (RestoreIntent.matches(question)) {
+            _state.value = _state.value.copy(
+                messages = _state.value.messages + ChatEntry(ChatEntry.Role.USER, question),
+                input = "",
+                error = null
+            )
+            viewModelScope.launch { runCatching { chatRepo.add("user", question) } }
+            proposeRestore()
+            return
+        }
 
         if (CleanupIntent.matches(question)) {
             _state.value = _state.value.copy(
@@ -417,7 +432,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     "${plan.bytes.formatBytesPrecise()}. تا دکمهٔ تأیید را نزنی هیچ فایلی " +
                     "جابه‌جا نمی‌شود."
             )
-            _state.value = _state.value.copy(pendingPlan = plan)
+            _state.value = _state.value.copy(pendingPlan = plan, pendingRestore = null)
         }
     }
 
@@ -449,6 +464,49 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     fun cancelPlan() {
         _state.value = _state.value.copy(pendingPlan = null)
+    }
+
+    private fun proposeRestore() {
+        viewModelScope.launch {
+            val entry = withContext(Dispatchers.IO) { trashRepo.getActiveEntriesSync().firstOrNull() }
+            if (entry == null) {
+                addAssistant("سبد بازیافت خالی است.")
+                return@launch
+            }
+            addAssistant(
+                "آخرین مورد در سبد: «${entry.name}» " +
+                    "(${entry.sizeBytes.formatBytesPrecise()}). اگر تأیید کنی، به مسیر اصلی " +
+                    "برمی‌گردد. تا تأیید تو هیچ فایلی جابه‌جا نمی‌شود."
+            )
+            _state.value = _state.value.copy(pendingRestore = entry, pendingPlan = null)
+        }
+    }
+
+    fun confirmRestore() {
+        val entry = _state.value.pendingRestore ?: return
+        if (_state.value.restoreBusy) return
+        viewModelScope.launch {
+            _state.value = _state.value.copy(restoreBusy = true)
+            val result = withContext(Dispatchers.IO) { trashManager.restore(listOf(entry.id)) }
+            if (result.restored > 0) {
+                val session = withContext(Dispatchers.IO) { scanRepo.getLatestSession() }
+                session?.let { current ->
+                    withContext(Dispatchers.IO) { duplicateReconciler.reconcile(current.id) }
+                }
+            }
+            addAssistant(
+                if (result.restored > 0) {
+                    "«${entry.name}» بازگردانده شد."
+                } else {
+                    "بازگردانی ممکن نشد؛ فایل ممکن است از قبل بازگردانده شده باشد."
+                }
+            )
+            _state.value = _state.value.copy(pendingRestore = null, restoreBusy = false)
+        }
+    }
+
+    fun cancelRestore() {
+        _state.value = _state.value.copy(pendingRestore = null)
     }
 
     private fun addAssistant(

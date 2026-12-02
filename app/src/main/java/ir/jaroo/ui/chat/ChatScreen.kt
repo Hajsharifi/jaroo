@@ -56,6 +56,7 @@ private val suggestions = listOf(
     "نسخه‌های تکراری را مرتب کن",
     "چی بیشترین فضا رو گرفته؟",
     "سبد چطور است؟",
+    "آخرین مورد را برگردان",
     "یه ایمیل کاری کوتاه برام بنویس",
     "یه جوک بگو"
 )
@@ -242,6 +243,45 @@ fun ChatScreen(onOpenLab: () -> Unit = {}) {
                         TextButton(
                             onClick = vm::cancelPlan,
                             enabled = !state.planBusy
+                        ) { Text("انصراف", fontSize = 12.sp) }
+                    }
+                }
+            }
+        }
+
+        state.pendingRestore?.let { entry ->
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer
+                )
+            ) {
+                Column(Modifier.padding(12.dp)) {
+                    Text(
+                        "بازگردانی از سبد",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
+                    Text(
+                        "«${entry.name}» · ${entry.sizeBytes.formatBytesPrecise()}",
+                        fontSize = 11.sp
+                    )
+                    Spacer(Modifier.size(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = vm::confirmRestore,
+                            enabled = !state.restoreBusy
+                        ) {
+                            Text(
+                                if (state.restoreBusy) "…" else "بازگردانی",
+                                fontSize = 12.sp
+                            )
+                        }
+                        TextButton(
+                            onClick = vm::cancelRestore,
+                            enabled = !state.restoreBusy
                         ) { Text("انصراف", fontSize = 12.sp) }
                     }
                 }
