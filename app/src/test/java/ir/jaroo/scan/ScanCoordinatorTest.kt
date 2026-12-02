@@ -84,6 +84,7 @@ class ScanCoordinatorTest {
         hasher: FileHasherWrapper = DefaultFileHasherWrapper,
         imageHashes: ir.jaroo.scan.detect.ImageHashProvider =
             ir.jaroo.scan.detect.AndroidImageHashProvider,
+        metadataReader: MediaMetadataReader = FakeMetadataReader(),
         cancelled: () -> Boolean = { false },
         clock: () -> Long = System::currentTimeMillis
     ) = ScanCoordinator(
@@ -92,13 +93,41 @@ class ScanCoordinatorTest {
         tagConfig = TagConfig(largeFileBytes = 1024),
         fileRepository = fileRepo,
         scanRepository = scanRepo,
-        metadataReader = FakeMetadataReader(),
+        metadataReader = metadataReader,
         hasher = hasher,
         imageHashes = imageHashes,
         clock = clock,
         isCancelled = cancelled,
         progressEvery = 1
     )
+
+
+    @Test
+    fun scanStoresKindForDocumentsArchivesAndPhotos() = runBlocking {
+        write("Documents/report.pdf", size = 2048)
+        write("Download/backup.zip", size = 2048)
+        write("DCIM/photo.jpg", size = 2048)
+
+        coordinator().scan(sessionId)
+
+        val byName = fileRepo.getAllFilesBySession(sessionId).associateBy { it.name }
+        assertEquals("DOCUMENT", byName.getValue("report.pdf").kind)
+        assertEquals("ARCHIVE", byName.getValue("backup.zip").kind)
+        assertEquals("PHOTO", byName.getValue("photo.jpg").kind)
+    }
+
+    @Test
+    fun scanClassifiesAudioByExtension() = runBlocking {
+        write("Music/song.ogg", size = 2048)
+
+        coordinator(
+            metadataReader = object : MediaMetadataReader {
+                override suspend fun read(path: String): FileMeta? = null
+            }
+        ).scan(sessionId)
+
+        assertEquals("AUDIO", fileRepo.getAllFilesBySession(sessionId).single().kind)
+    }
 
     @Test
     fun fullScanPersistsFilesAndTags() = runBlocking {
