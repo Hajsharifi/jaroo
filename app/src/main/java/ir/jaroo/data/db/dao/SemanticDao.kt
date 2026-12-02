@@ -42,4 +42,34 @@ interface SemanticDao {
 
     @Query("DELETE FROM semantic_vectors WHERE modelId != :modelId")
     suspend fun deleteOtherModels(modelId: String)
+
+    /**
+     * Lightweight rows for the index browser. The `vector` BLOB is deliberately
+     * excluded: a gallery-sized index would otherwise load tens of megabytes of
+     * floats just to draw a list.
+     */
+    @Query(
+        "SELECT id, fileId, path, name, kind, mimeType, sizeBytes, indexedAt " +
+            "FROM semantic_vectors ORDER BY indexedAt DESC"
+    )
+    suspend fun summaryAll(): List<IndexItem>
+
+    @Query("SELECT kind, COUNT(*) AS count FROM semantic_vectors GROUP BY kind")
+    suspend fun countsByKind(): List<KindCount>
+
+    data class IndexItem(
+        val id: Long,
+        val fileId: Long,
+        val path: String,
+        val name: String,
+        val kind: String,
+        val mimeType: String?,
+        val sizeBytes: Long,
+        val indexedAt: Long
+    )
+
+    data class KindCount(
+        val kind: String,
+        val count: Int
+    )
 }

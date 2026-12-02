@@ -32,6 +32,7 @@ import ir.jaroo.ui.chat.ChatScreen
 import ir.jaroo.ui.dashboard.DashboardScreen
 import ir.jaroo.ui.lab.LabScreen
 import ir.jaroo.ui.models.ModelsScreen
+import ir.jaroo.ui.search.IndexBrowserScreen
 import ir.jaroo.ui.search.SearchScreen
 import ir.jaroo.ui.settings.SettingsScreen
 import ir.jaroo.ui.trash.TrashScreen
@@ -129,7 +130,13 @@ fun JarooNavHost() {
             composable("lab") { LabScreen(onBack = { navController.popBackStack() }) }
             composable("models") { ModelsScreen() }
             composable("search") {
-                SearchScreen(onNavigateToModels = { navController.navigate("models") })
+                SearchScreen(
+                    onNavigateToModels = { navController.navigate("models") },
+                    onOpenIndex = { navController.navigate("index") }
+                )
+            }
+            composable("index") {
+                IndexBrowserScreen(onBack = { navController.popBackStack() })
             }
             composable("settings") { SettingsScreen() }
         }
