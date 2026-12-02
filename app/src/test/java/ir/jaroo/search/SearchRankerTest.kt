@@ -68,4 +68,16 @@ class SearchRankerTest {
     fun emptyQueryIsEmptyResult() {
         assertTrue(SearchRanker.rank(FloatArray(0), listOf(vector(1f, 0f))).isEmpty())
     }
+
+    @Test
+    fun decodedRankingMatchesThePlainRanking() {
+        val query = floatArrayOf(1f, 0f)
+        val items = listOf(vector(1f, 0.1f), vector(1f, 2f))
+        val decoded = items.map { DecodedVector(it, VectorCodec.decode(it.vector)) }
+
+        val plain = SearchRanker.rank(query, items).map { it.item.path to it.score }
+        val cached = SearchRanker.rankDecoded(query, decoded).map { it.item.path to it.score }
+
+        assertEquals(plain, cached)
+    }
 }

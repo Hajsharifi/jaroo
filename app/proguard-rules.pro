@@ -1,36 +1,26 @@
-# Jaroo ProGuard Rules
+# Jaroo R8 rules
 
-# Keep Hilt generated classes
--keep class dagger.hilt.** { *; }
--keep class * extends dagger.hilt.android.HiltAndroidApp { *; }
--keep class * extends dagger.hilt.android.HiltApplication { *; }
+-keepattributes *Annotation*, InnerClasses, EnclosingMethod, Signature
 
-# Keep Room entities and DAOs
+# LiteRT-LM is loaded through JNI and reflection.
+-keep class com.google.ai.edge.litertlm.** { *; }
+-dontwarn com.google.ai.edge.litertlm.**
+-keep class com.google.mediapipe.** { *; }
+-dontwarn com.google.mediapipe.**
+
+# Room entities and DAOs are referenced from generated code and SQL.
 -keep class ir.jaroo.data.db.entity.** { *; }
 -keep class ir.jaroo.data.db.dao.** { *; }
 
-# Keep Kotlin serialization
+# Kotlin serialization uses generated serializers and annotations.
 -keep class kotlinx.serialization.** { *; }
 -keepclassmembers class * {
-    @kotlinx.serialization.Serializable *;
+    @kotlinx.serialization.Serializable <fields>;
 }
 
-# Keep OkHttp
--keep class okhttp3.** { *; }
--keep interface okhttp3.** { *; }
--dontwarn okhttp3.**
+# Coil 2 discovers fetchers and decoders through ServiceLoader/reflection.
+-keep class coil.** { *; }
+-dontwarn coil.**
 
-# Keep Coil
--keep class coil3.** { *; }
-
-# Keep WorkManager
--keep class androidx.work.** { *; }
-
-# Keep llama.cpp JNI
--keep class ir.jaroo.ai.LlamaCppEngine { *; }
-
-# Keep Jaroo application class
+# The application class is named in the manifest.
 -keep class ir.jaroo.JarooApp { *; }
-
-# Keep Parcelable implementations
--keep class * implements android.os.Parcelable { *; }

@@ -36,13 +36,28 @@ object SearchRanker {
         kind: SearchKind = SearchKind.ALL,
         limit: Int = 60,
         minScore: Float = 0.12f
+    ): List<RankedResult> = rankDecoded(
+        query = query,
+        items = items.map { DecodedVector(it, VectorCodec.decode(it.vector)) },
+        kind = kind,
+        limit = limit,
+        minScore = minScore
+    )
+
+    /** Same ranking over vectors that were already decoded (and maybe cached). */
+    fun rankDecoded(
+        query: FloatArray,
+        items: List<DecodedVector>,
+        kind: SearchKind = SearchKind.ALL,
+        limit: Int = 60,
+        minScore: Float = 0.12f
     ): List<RankedResult> {
         if (query.isEmpty() || items.isEmpty()) return emptyList()
         val scored = ArrayList<RankedResult>(items.size)
-        for (item in items) {
-            if (!kind.matches(item.kind)) continue
-            val score = cosineSimilarity(query, VectorCodec.decode(item.vector))
-            if (score >= minScore) scored += RankedResult(item, score)
+        for (decoded in items) {
+            if (!kind.matches(decoded.item.kind)) continue
+            val score = cosineSimilarity(query, decoded.vector)
+            if (score >= minScore) scored += RankedResult(decoded.item, score)
         }
         scored.sortByDescending { it.score }
         return if (scored.size > limit) scored.subList(0, limit) else scored

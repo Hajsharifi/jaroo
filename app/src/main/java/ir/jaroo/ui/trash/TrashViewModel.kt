@@ -12,6 +12,7 @@ import ir.jaroo.di.DatabaseModule
 import ir.jaroo.scan.DuplicateReconciler
 import ir.jaroo.trash.AndroidMediaStoreNotifier
 import ir.jaroo.trash.TrashManager
+import ir.jaroo.widget.StorageWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -85,6 +86,7 @@ class TrashViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _state.value = _state.value.copy(busy = true, showEmptyConfirmation = false)
             val result = withContext(Dispatchers.IO) { trashManager.empty() }
+            StorageWidgetProvider.updateAll(getApplication())
             _state.value = _state.value.copy(
                 busy = false,
                 message = "${result.purged} فایل پاک شد"

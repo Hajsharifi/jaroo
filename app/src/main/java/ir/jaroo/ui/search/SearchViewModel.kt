@@ -17,6 +17,7 @@ import ir.jaroo.search.RankedResult
 import ir.jaroo.search.SearchKind
 import ir.jaroo.search.SearchRanker
 import ir.jaroo.search.SemanticIndexer
+import ir.jaroo.search.VectorCache
 import ir.jaroo.trash.AndroidMediaStoreNotifier
 import ir.jaroo.trash.TrashManager
 import kotlinx.coroutines.CancellationException
@@ -74,6 +75,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
 
     private var indexJob: Job? = null
     private var lastQueryVector: FloatArray? = null
+    private val vectorCache = VectorCache()
 
     private val _state = MutableStateFlow(SearchUiState())
     val state: StateFlow<SearchUiState> = _state.asStateFlow()
@@ -139,6 +141,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 }
 
+                vectorCache.invalidate()
                 _state.update { it.copy(index = IndexProgress(state = IndexState.RUNNING)) }
 
                 val summary = indexer.run(
@@ -150,6 +153,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 )
 
+                vectorCache.invalidate()
                 val count = withContext(Dispatchers.IO) { semanticDao.count() }
                 _state.update {
                     it.copy(
@@ -235,7 +239,8 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
 
             lastQueryVector = vector
             val results = withContext(Dispatchers.IO) {
-                SearchRanker.rank(vector, semanticDao.all(), _state.value.kind)
+                val decoded = vectorCache.get(semanticDao.all())
+                SearchRanker.rankDecoded(vector, decoded, _state.value.kind)
             }
             _state.update { it.copy(searching = false, results = results, modelLoaded = true) }
         }
@@ -247,7 +252,8 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
         if (vector == null) return
         viewModelScope.launch {
             val results = withContext(Dispatchers.IO) {
-                SearchRanker.rank(vector, semanticDao.all(), kind)
+                val decoded = vectorCache.get(semanticDao.all())
+                SearchRanker.rankDecoded(vector, decoded, kind)
             }
             _state.update { it.copy(results = results) }
         }
@@ -271,6 +277,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
             }
             if (outcome.moved > 0) {
                 withContext(Dispatchers.IO) { semanticDao.deleteByPath(result.item.path) }
+                vectorCache.invalidate()
                 val remaining = _state.value.results.filterNot { it.item.path == result.item.path }
                 val count = withContext(Dispatchers.IO) { semanticDao.count() }
                 _state.update {
@@ -293,6 +300,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
     fun clearIndex() {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { semanticDao.clear() }
+            vectorCache.invalidate()
             lastQueryVector = null
             _state.update {
                 it.copy(indexedCount = 0, results = emptyList(), index = IndexProgress())

@@ -31,7 +31,7 @@ android {
         applicationId = "ir.jaroo"
         minSdk = 31
         targetSdk = 36
-        versionCode = 17
+        versionCode = 18
         versionName = "1.1.0"
         vectorDrawables.useSupportLibrary = true
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -80,8 +80,10 @@ android {
             isShrinkResources = false
         }
         release {
-            // Personal sideload build on a small CI box: R8 is disabled to keep
-            // builds reliable. Re-enable with a bigger heap for store release.
+            // R8 was attempted in beta 17; on this 3.8 GB build box the
+            // minifyReleaseWithR8 task kills the Gradle daemon (OOM), so it
+            // stays off for reliable sideload builds. The keep rules are ready
+            // in proguard-rules.pro for a machine with more RAM.
             isMinifyEnabled = false
             isShrinkResources = false
             proguardFiles(
