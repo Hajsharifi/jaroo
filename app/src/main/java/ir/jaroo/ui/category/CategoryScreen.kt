@@ -100,6 +100,8 @@ fun CategoryScreen(tag: String, onBack: () -> Unit = {}) {
 
         if (state.isWarningCategory) {
             WarningBanner()
+        } else if (state.hasOtherAppMedia) {
+            OtherAppMediaBanner()
         }
 
         if (state.hasAdvice && !state.isFolderCategory) {
@@ -378,6 +380,28 @@ private fun WarningBanner() {
             Text(
                 "این فایل‌ها به اپ‌های دیگر تعلق دارند. حذفشان می‌تواند در آن اپ مشکل ایجاد کند؛ " +
                     "با احتیاط انتخاب کن.",
+                fontSize = 12.sp,
+                lineHeight = 19.sp,
+                color = MaterialTheme.colorScheme.onTertiaryContainer
+            )
+        }
+    }
+}
+
+@Composable
+private fun OtherAppMediaBanner() {
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer
+        )
+    ) {
+        Row(modifier = Modifier.padding(12.dp)) {
+            Text("⚠", fontSize = 16.sp)
+            Spacer(Modifier.size(8.dp))
+            Text(
+                "بعضی از این فایل‌ها داخل پوشهٔ اپ‌های دیگر (مثل واتساپ یا تلگرام) " +
+                    "هستند؛ حذفشان می‌تواند رسانهٔ چت را خراب کند. با احتیاط انتخاب کن.",
                 fontSize = 12.sp,
                 lineHeight = 19.sp,
                 color = MaterialTheme.colorScheme.onTertiaryContainer

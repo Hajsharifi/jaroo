@@ -121,7 +121,9 @@ class ModelManagerTest {
         val info = ModelCatalog.default
         val wrong = ByteArray(256) { 3 }
 
-        val error = runCatching { ModelManager(modelsDir).importStream(info.id, wrong.inputStream()) }
+        val error = runBlocking {
+            runCatching { ModelManager(modelsDir).importStream(info.id, wrong.inputStream()) }
+        }
 
         assertTrue(error.isFailure)
         assertFalse(ModelManager(modelsDir).isInstalled(info.id))
@@ -165,7 +167,7 @@ class ModelManagerTest {
     }
 
     @Test
-    fun importStreamStoresModel() {
+    fun importStreamStoresModel() = runBlocking {
         val payload = ByteArray(1024) { 5 }
         val file = ModelManager(modelsDir)
             .importStream("manual-model", payload.inputStream())

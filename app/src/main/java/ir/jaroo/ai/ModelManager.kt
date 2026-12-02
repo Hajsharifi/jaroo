@@ -1,6 +1,8 @@
 package ir.jaroo.ai
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
@@ -192,7 +194,10 @@ class ModelManager(
             return
         }
 
-        if (!sha256Of(temp).equals(info.sha256, ignoreCase = true)) {
+        if (!sha256Of(temp) { read ->
+                emit(DownloadState.Verifying(read, info.sizeBytes))
+            }.equals(info.sha256, ignoreCase = true)
+        ) {
             temp.delete()
             emit(DownloadState.Failed("checksum مطابقت ندارد؛ فایل ناقص پاک شد."))
             return
@@ -225,7 +230,7 @@ class ModelManager(
     }
 
     /** Copies a user-picked model file into the models directory. */
-    fun importStream(id: String, input: InputStream): File {
+    suspend fun importStream(id: String, input: InputStream): File {
         modelsDir.mkdirs()
         val target = modelFile(id)
         val temp = File(modelsDir, "$id.importing")
@@ -255,14 +260,21 @@ class ModelManager(
         return target
     }
 
-    private fun sha256Of(file: File): String {
+    private suspend fun sha256Of(
+        file: File,
+        onProgress: suspend (Long) -> Unit = {}
+    ): String {
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().use { input ->
-            val buffer = ByteArray(256 * 1024)
+            val buffer = ByteArray(1024 * 1024)
+            var read = 0L
             while (true) {
+                currentCoroutineContext().ensureActive()
                 val n = input.read(buffer)
                 if (n <= 0) break
                 digest.update(buffer, 0, n)
+                read += n
+                onProgress(read)
             }
         }
         return digest.digest().toHex()

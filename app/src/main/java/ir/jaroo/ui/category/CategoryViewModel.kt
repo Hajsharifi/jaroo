@@ -59,6 +59,10 @@ data class CategoryUiState(
             return suggestedDeleteIds.count { it in visibleIds }
         }
 
+    /** True when the category contains media owned by another app (chat apps). */
+    val hasOtherAppMedia: Boolean
+        get() = files.any { it.path.contains("/Android/media/") }
+
     /** Categories that benefit from a one-by-one swipe review. */
     val isReviewable: Boolean
         get() = tag == FileCategory.DUPLICATE_EXACT.name ||

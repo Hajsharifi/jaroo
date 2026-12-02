@@ -120,6 +120,19 @@ fun IndexBrowserScreen(onBack: () -> Unit = {}) {
                         onTrash = { vm.moveToTrash(item) }
                     )
                 }
+                if (state.hasMore) {
+                    item {
+                        TextButton(
+                            onClick = vm::loadMore,
+                            enabled = !state.loadingMore
+                        ) {
+                            Text(
+                                if (state.loadingMore) "…" else "بیشتر",
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
             }
         }
     }

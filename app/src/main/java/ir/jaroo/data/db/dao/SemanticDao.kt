@@ -54,6 +54,12 @@ interface SemanticDao {
     )
     suspend fun summaryAll(): List<IndexItem>
 
+    @Query(
+        "SELECT id, fileId, path, name, kind, mimeType, sizeBytes, indexedAt " +
+            "FROM semantic_vectors ORDER BY indexedAt DESC LIMIT :limit OFFSET :offset"
+    )
+    suspend fun summaryPage(limit: Int, offset: Int): List<IndexItem>
+
     @Query("SELECT kind, COUNT(*) AS count FROM semantic_vectors GROUP BY kind")
     suspend fun countsByKind(): List<KindCount>
 

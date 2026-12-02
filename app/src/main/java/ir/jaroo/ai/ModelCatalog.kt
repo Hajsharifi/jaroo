@@ -38,6 +38,8 @@ data class ModelInfo(
 
 sealed interface DownloadState {
     data class Progress(val bytesRead: Long, val totalBytes: Long) : DownloadState
+    /** The bytes are complete; SHA-256 is being checked. */
+    data class Verifying(val bytesRead: Long, val totalBytes: Long) : DownloadState
     data class Completed(val file: java.io.File) : DownloadState
     data class Failed(val message: String) : DownloadState
 }

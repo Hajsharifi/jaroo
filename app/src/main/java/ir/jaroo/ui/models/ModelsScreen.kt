@@ -258,8 +258,12 @@ private fun ModelCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "${(row.progress * 100).toInt().toPersianDigits()}٪ — " +
-                            row.downloadedBytes.formatBytesPrecise(),
+                        if (row.verifying) {
+                            "در حال بررسی امضا…"
+                        } else {
+                            "${(row.progress * 100).toInt().toPersianDigits()}٪ — " +
+                                row.downloadedBytes.formatBytesPrecise()
+                        },
                         fontSize = 12.sp,
                         modifier = Modifier.weight(1f)
                     )

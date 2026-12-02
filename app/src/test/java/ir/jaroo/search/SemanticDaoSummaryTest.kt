@@ -48,6 +48,15 @@ class SemanticDaoSummaryTest {
     }
 
     @Test
+    fun summaryPageRespectsLimitAndOffset() = runBlocking {
+        val dao = db.semanticDao()
+        (1..3).forEach { dao.upsert(vector("/p$it.jpg", "PHOTO")) }
+
+        assertEquals(2, dao.summaryPage(2, 0).size)
+        assertEquals(1, dao.summaryPage(2, 2).size)
+    }
+
+    @Test
     fun removingOneVectorLeavesTheOthers() = runBlocking {
         val dao = db.semanticDao()
         dao.upsert(vector("/a.jpg", "PHOTO"))

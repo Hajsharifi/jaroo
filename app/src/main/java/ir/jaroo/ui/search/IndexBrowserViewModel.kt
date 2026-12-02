@@ -23,13 +23,16 @@ data class IndexBrowserState(
     val counts: List<SemanticDao.KindCount> = emptyList(),
     val filter: String? = null,
     val busy: Boolean = false,
-    val message: String? = null
+    val message: String? = null,
+    val totalCount: Int = 0,
+    val hasMore: Boolean = false,
+    val loadingMore: Boolean = false
 ) {
     val visible: List<SemanticDao.IndexItem>
         get() = filter?.let { kind -> items.filter { it.kind == kind } } ?: items
 
     val total: Int
-        get() = items.size
+        get() = totalCount
 
     fun countOf(kind: String): Int = counts.firstOrNull { it.kind == kind }?.count ?: 0
 }
@@ -51,6 +54,10 @@ class IndexBrowserViewModel(application: Application) : AndroidViewModel(applica
     }
 
     private val _state = MutableStateFlow(IndexBrowserState())
+
+    private companion object {
+        const val PAGE_SIZE = 200
+    }
     val state: StateFlow<IndexBrowserState> = _state.asStateFlow()
 
     init {
@@ -59,9 +66,33 @@ class IndexBrowserViewModel(application: Application) : AndroidViewModel(applica
 
     fun refresh() {
         viewModelScope.launch {
-            val items = withContext(Dispatchers.IO) { semanticDao.summaryAll() }
+            val items = withContext(Dispatchers.IO) { semanticDao.summaryPage(PAGE_SIZE, 0) }
             val counts = withContext(Dispatchers.IO) { semanticDao.countsByKind() }
-            _state.value = _state.value.copy(items = items, counts = counts)
+            val total = withContext(Dispatchers.IO) { semanticDao.count() }
+            _state.value = _state.value.copy(
+                items = items,
+                counts = counts,
+                totalCount = total,
+                hasMore = items.size < total,
+                loadingMore = false
+            )
+        }
+    }
+
+    fun loadMore() {
+        val current = _state.value
+        if (current.loadingMore || !current.hasMore) return
+        _state.value = current.copy(loadingMore = true)
+        viewModelScope.launch {
+            val next = withContext(Dispatchers.IO) {
+                semanticDao.summaryPage(PAGE_SIZE, current.items.size)
+            }
+            val merged = current.items + next
+            _state.value = _state.value.copy(
+                items = merged,
+                hasMore = merged.size < current.totalCount,
+                loadingMore = false
+            )
         }
     }
 

@@ -27,6 +27,7 @@ data class ModelRow(
     val installed: Boolean,
     val active: Boolean,
     val downloading: Boolean = false,
+    val verifying: Boolean = false,
     val progress: Float = 0f,
     val downloadedBytes: Long = 0L
 )
@@ -107,8 +108,23 @@ class ModelsViewModel(application: Application) : AndroidViewModel(application) 
                             } else 0f
                         )
                     }
+                    is DownloadState.Verifying -> update(info.id) {
+                        it.copy(
+                            downloading = true,
+                            verifying = true,
+                            progress = 1f,
+                            downloadedBytes = state.bytesRead
+                        )
+                    }
                     is DownloadState.Completed -> {
-                        update(info.id) { it.copy(downloading = false, installed = true, progress = 1f) }
+                        update(info.id) {
+                            it.copy(
+                                downloading = false,
+                                verifying = false,
+                                installed = true,
+                                progress = 1f
+                            )
+                        }
                         store.activate(info)
                         refresh()
                         _state.value = _state.value.copy(
@@ -116,7 +132,7 @@ class ModelsViewModel(application: Application) : AndroidViewModel(application) 
                         )
                     }
                     is DownloadState.Failed -> {
-                        update(info.id) { it.copy(downloading = false) }
+                        update(info.id) { it.copy(downloading = false, verifying = false) }
                         _state.value = _state.value.copy(message = state.message)
                     }
                 }
