@@ -2,6 +2,7 @@ package ir.jaroo.ui.category
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,12 +22,14 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,6 +53,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ir.jaroo.data.db.entity.EmptyFolder
 import ir.jaroo.data.db.entity.ScannedFile
+import ir.jaroo.scan.FileKind
+import ir.jaroo.ui.files.fileKindLabel
 import ir.jaroo.ui.components.MediaPreviewDialog
 import ir.jaroo.ui.components.MediaThumb
 import ir.jaroo.ui.theme.StorageGradient
@@ -72,10 +77,10 @@ fun CategoryScreen(tag: String, onBack: () -> Unit = {}) {
         ) {
             TextButton(onClick = onBack) { Text("← بازگشت") }
             Spacer(Modifier.weight(1f))
-            if (state.files.isNotEmpty()) {
+            if (state.visibleFiles.isNotEmpty()) {
                 TextButton(onClick = vm::toggleAll) {
                     Text(
-                        if (state.selectedIds.size == state.files.size) "لغو انتخاب همه"
+                        if (state.selectedIds.size == state.visibleFiles.size) "لغو انتخاب همه"
                         else "انتخاب همه",
                         fontSize = 12.sp
                     )
@@ -91,6 +96,10 @@ fun CategoryScreen(tag: String, onBack: () -> Unit = {}) {
 
         if (state.hasAdvice && !state.isFolderCategory) {
             AdviceBar(state, onSelectSuggested = vm::selectSuggested)
+        }
+
+        if (!state.isFolderCategory) {
+            KindFilterRow(state, onKind = vm::setKindFilter)
         }
 
         if (state.isFolderCategory) {
@@ -113,8 +122,15 @@ fun CategoryScreen(tag: String, onBack: () -> Unit = {}) {
                     }
                 }
             }
-        } else if (state.files.isEmpty()) {
-            EmptyCategory()
+        } else if (state.visibleFiles.isEmpty()) {
+            EmptyCategory(
+                title = if (state.files.isEmpty()) "فایلی در این دسته نیست" else "چیزی با این فیلتر پیدا نشد",
+                hint = if (state.files.isEmpty()) {
+                    "شاید همه را قبلاً حذف کرده‌ای یا اسکن تازه‌ای لازم است."
+                } else {
+                    "فیلتر نوع را عوض کن یا «همه» را بزن."
+                }
+            )
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
@@ -123,7 +139,7 @@ fun CategoryScreen(tag: String, onBack: () -> Unit = {}) {
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                items(state.files, key = { it.id }) { file ->
+                items(state.visibleFiles, key = { it.id }) { file ->
                     FileTile(
                         file = file,
                         checked = file.id in state.selectedIds,
@@ -214,6 +230,36 @@ fun CategoryScreen(tag: String, onBack: () -> Unit = {}) {
                 TextButton(onClick = { pendingDelete = null }) { Text("انصراف") }
             }
         )
+    }
+}
+
+@Composable
+private fun KindFilterRow(state: CategoryUiState, onKind: (FileKind?) -> Unit) {
+    val kinds = state.files
+        .mapNotNull { it.kind }
+        .distinct()
+        .mapNotNull { name -> FileKind.entries.firstOrNull { it.name == name } }
+    if (kinds.size <= 1 && state.kindFilter == null) return
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        FilterChip(
+            selected = state.kindFilter == null,
+            onClick = { onKind(null) },
+            label = { Text("همه", fontSize = 10.sp) }
+        )
+        kinds.forEach { kind ->
+            FilterChip(
+                selected = state.kindFilter == kind,
+                onClick = { onKind(kind) },
+                label = { Text(fileKindLabel(kind.name), fontSize = 10.sp) }
+            )
+        }
     }
 }
 

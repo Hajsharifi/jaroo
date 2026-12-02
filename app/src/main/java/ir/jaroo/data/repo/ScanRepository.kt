@@ -30,6 +30,9 @@ class ScanRepository constructor(
 
     suspend fun getLatestSession(): ScanSession? = sessionDao.latest()
 
+    /** The session right before the latest one, used by the “what changed” view. */
+    suspend fun getPreviousSession(): ScanSession? = sessionDao.previous()
+
     suspend fun getSessionById(id: Long): ScanSession? = sessionDao.getById(id)
 
     suspend fun getInProgressSession(): ScanSession? = sessionDao.getInProgress()

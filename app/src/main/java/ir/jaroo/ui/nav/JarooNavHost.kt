@@ -30,6 +30,7 @@ import androidx.navigation.navArgument
 import ir.jaroo.ui.category.CategoryScreen
 import ir.jaroo.ui.chat.ChatScreen
 import ir.jaroo.ui.dashboard.DashboardScreen
+import ir.jaroo.ui.files.FilesScreen
 import ir.jaroo.ui.lab.LabScreen
 import ir.jaroo.ui.models.ModelsScreen
 import ir.jaroo.ui.search.IndexBrowserScreen
@@ -53,7 +54,8 @@ fun JarooNavHost() {
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
-    val showBar = currentRoute == null || !currentRoute.startsWith("category")
+    val showBar = currentRoute == null ||
+        !(currentRoute.startsWith("category") || currentRoute == "files")
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -114,9 +116,13 @@ fun JarooNavHost() {
             modifier = Modifier.padding(padding)
         ) {
             composable("dashboard") {
-                DashboardScreen(onNavigateToCategory = { tag ->
-                    navController.navigate("category/$tag")
-                })
+                DashboardScreen(
+                    onNavigateToCategory = { tag -> navController.navigate("category/$tag") },
+                    onNavigateToFiles = { navController.navigate("files") }
+                )
+            }
+            composable("files") {
+                FilesScreen(onBack = { navController.popBackStack() })
             }
             composable(
                 route = "category/{tag}",

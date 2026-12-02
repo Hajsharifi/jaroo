@@ -25,6 +25,9 @@ interface ScanSessionDao {
     @Query("SELECT * FROM scan_sessions WHERE id = :id")
     suspend fun getById(id: Long): ScanSession?
 
+    @Query("SELECT * FROM scan_sessions ORDER BY startedAt DESC LIMIT 1 OFFSET 1")
+    suspend fun previous(): ScanSession?
+
     @Query("SELECT * FROM scan_sessions WHERE isCompleted = 0 AND isCancelled = 0 ORDER BY startedAt DESC LIMIT 1")
     suspend fun getInProgress(): ScanSession?
 

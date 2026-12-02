@@ -12,6 +12,7 @@ import ir.jaroo.data.repo.ScanRepository
 import ir.jaroo.data.repo.TrashRepository
 import ir.jaroo.di.DatabaseModule
 import ir.jaroo.scan.CategoryCatalog
+import ir.jaroo.scan.FileKind
 import ir.jaroo.scan.DuplicateReconciler
 import ir.jaroo.scan.detect.FileCategory
 import ir.jaroo.trash.AndroidMediaStoreNotifier
@@ -34,6 +35,7 @@ data class CategoryUiState(
     val hint: String? = null,
     val keepIds: Set<Long> = emptySet(),
     val suggestedDeleteIds: Set<Long> = emptySet(),
+    val kindFilter: FileKind? = null,
     val folders: List<EmptyFolder> = emptyList()
 ) {
     val selectedBytes: Long
@@ -44,6 +46,9 @@ data class CategoryUiState(
 
     val isFolderCategory: Boolean
         get() = tag == FileCategory.EMPTY_FOLDER.name
+
+    val visibleFiles: List<ScannedFile>
+        get() = kindFilter?.let { kind -> files.filter { it.kind == kind.name } } ?: files
 }
 
 class CategoryViewModel(application: Application) : AndroidViewModel(application) {
@@ -111,6 +116,9 @@ class CategoryViewModel(application: Application) : AndroidViewModel(application
             _state.value = _state.value.copy(
                 files = files,
                 folders = emptyList(),
+                kindFilter = _state.value.kindFilter?.takeIf { kind ->
+                    files.any { it.kind == kind.name }
+                },
                 keepIds = advice.keepIds,
                 suggestedDeleteIds = advice.suggestedDeleteIds,
                 selectedIds = _state.value.selectedIds.filter { id -> files.any { it.id == id } }.toSet()
@@ -140,6 +148,11 @@ class CategoryViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun setKindFilter(kind: FileKind?) {
+        if (_state.value.isFolderCategory) return
+        _state.value = _state.value.copy(kindFilter = kind, selectedIds = emptySet())
+    }
+
     fun toggle(id: Long) {
         if (_state.value.isFolderCategory) return
         _state.value = _state.value.copy(
@@ -149,7 +162,7 @@ class CategoryViewModel(application: Application) : AndroidViewModel(application
 
     fun toggleAll() {
         if (_state.value.isFolderCategory) return
-        val files = _state.value.files
+        val files = _state.value.visibleFiles
         val all = if (SelectionCalculator.allSelected(_state.value.selectedIds, files)) {
             emptySet()
         } else {
@@ -161,7 +174,8 @@ class CategoryViewModel(application: Application) : AndroidViewModel(application
     /** Selects the copies the advisor suggests removing, never the kept one. */
     fun selectSuggested() {
         if (_state.value.isFolderCategory) return
-        val suggested = _state.value.suggestedDeleteIds
+        val visibleIds = _state.value.visibleFiles.map { it.id }.toSet()
+        val suggested = _state.value.suggestedDeleteIds.filter { it in visibleIds }.toSet()
         if (suggested.isEmpty()) return
         _state.value = _state.value.copy(
             selectedIds = if (_state.value.selectedIds.containsAll(suggested)) {

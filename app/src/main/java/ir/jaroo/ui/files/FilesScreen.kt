@@ -1,0 +1,410 @@
+package ir.jaroo.ui.files
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import ir.jaroo.data.db.entity.ScannedFile
+import ir.jaroo.scan.FileKind
+import ir.jaroo.ui.components.MediaPreviewDialog
+import ir.jaroo.ui.components.MediaThumb
+import ir.jaroo.util.formatBytesPrecise
+import ir.jaroo.util.toPersianDigits
+
+@Composable
+fun FilesScreen(onBack: () -> Unit = {}) {
+    val vm: FilesViewModel = viewModel()
+    val state by vm.state.collectAsStateWithLifecycle()
+    var preview by remember { mutableStateOf<ScannedFile?>(null) }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = onBack) { Text("← بازگشت") }
+            Spacer(Modifier.weight(1f))
+            Text(
+                "${state.all.size.toPersianDigits()} فایل · ${state.totalBytes.formatBytesPrecise()}",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        OutlinedTextField(
+            value = state.query,
+            onValueChange = vm::setQuery,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            singleLine = true,
+            placeholder = { Text("جست‌وجوی نام فایل…", fontSize = 12.sp) }
+        )
+
+        ModeRow(state.mode, vm::setMode)
+
+        state.message?.let { message ->
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer
+                )
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(message, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    TextButton(onClick = vm::clearMessage) { Text("باشه") }
+                }
+            }
+        }
+
+        when (state.mode) {
+            BrowserMode.FILES -> FilesContent(
+                state = state,
+                onKind = vm::setKind,
+                onSort = vm::setSort,
+                onClearFolder = { vm.setFolder(null) },
+                onPreview = { preview = it }
+            )
+            BrowserMode.FOLDERS -> FoldersContent(state, onOpenFolder = vm::setFolder)
+            BrowserMode.CHANGES -> ChangesContent(state)
+        }
+    }
+
+    preview?.let { file ->
+        MediaPreviewDialog(
+            name = file.name,
+            path = file.path,
+            sizeBytes = file.sizeBytes,
+            mimeType = file.mimeType,
+            subtitle = file.path,
+            onDismiss = { preview = null },
+            onTrash = {
+                vm.trash(file)
+                preview = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun ModeRow(mode: BrowserMode, onMode: (BrowserMode) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        FilterChip(
+            selected = mode == BrowserMode.FILES,
+            onClick = { onMode(BrowserMode.FILES) },
+            label = { Text("فایل‌ها", fontSize = 11.sp) }
+        )
+        FilterChip(
+            selected = mode == BrowserMode.FOLDERS,
+            onClick = { onMode(BrowserMode.FOLDERS) },
+            label = { Text("پوشه‌ها", fontSize = 11.sp) }
+        )
+        FilterChip(
+            selected = mode == BrowserMode.CHANGES,
+            onClick = { onMode(BrowserMode.CHANGES) },
+            label = { Text("تغییرها", fontSize = 11.sp) }
+        )
+    }
+}
+
+@Composable
+private fun ColumnScope.FilesContent(
+    state: FilesUiState,
+    onKind: (FileKind?) -> Unit,
+    onSort: (FileSort) -> Unit,
+    onClearFolder: () -> Unit,
+    onPreview: (ScannedFile) -> Unit
+) {
+    if (state.availableKinds.size > 1 || state.kind != null) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            FilterChip(
+                selected = state.kind == null,
+                onClick = { onKind(null) },
+                label = { Text("همه", fontSize = 11.sp) }
+            )
+            state.availableKinds.forEach { kind ->
+                FilterChip(
+                    selected = state.kind == kind,
+                    onClick = { onKind(kind) },
+                    label = { Text(fileKindLabel(kind.name), fontSize = 11.sp) }
+                )
+            }
+        }
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("مرتب:", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SortChip("حجم", state.sort == FileSort.SIZE) { onSort(FileSort.SIZE) }
+        SortChip("تاریخ", state.sort == FileSort.DATE) { onSort(FileSort.DATE) }
+        SortChip("نام", state.sort == FileSort.NAME) { onSort(FileSort.NAME) }
+        state.folder?.let { folder ->
+            TextButton(onClick = onClearFolder) {
+                Text("پوشه: ${folder.substringAfterLast('/')} ✕", fontSize = 10.sp)
+            }
+        }
+    }
+
+    if (state.display.isEmpty()) {
+        EmptyBox(
+            title = if (state.all.isEmpty()) "هنوز فایلی اسکن نشده" else "چیزی با این فیلتر پیدا نشد",
+            hint = if (state.all.isEmpty()) "اول یک اسکن کامل بزن." else "فیلتر یا جست‌وجو را عوض کن."
+        )
+    } else {
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(3),
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            gridItems(state.display, key = { it.id }) { file ->
+                FileCell(file, onClick = { onPreview(file) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun SortChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label, fontSize = 10.sp) }
+    )
+}
+
+@Composable
+private fun FileCell(file: ScannedFile, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .aspectRatio(1f)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+    ) {
+        MediaThumb(
+            path = file.path,
+            mimeType = file.mimeType,
+            modifier = Modifier.fillMaxSize(),
+            corner = 0.dp
+        )
+        Text(
+            text = fileKindLabel(file.kind),
+            fontSize = 8.sp,
+            color = Color.White,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(4.dp)
+                .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                .padding(horizontal = 4.dp, vertical = 1.dp)
+        )
+        Text(
+            text = file.name,
+            fontSize = 9.sp,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(Color.Black.copy(alpha = 0.55f))
+                .padding(horizontal = 4.dp, vertical = 2.dp)
+        )
+    }
+}
+
+@Composable
+private fun ColumnScope.FoldersContent(state: FilesUiState, onOpenFolder: (String) -> Unit) {
+    if (state.folders.isEmpty()) {
+        EmptyBox(
+            title = "پوشه‌ای پیدا نشد",
+            hint = "بعد از یک اسکن کامل، بزرگ‌ترین پوشه‌ها اینجا می‌آیند."
+        )
+        return
+    }
+    LazyColumn(
+        modifier = Modifier.weight(1f),
+        contentPadding = PaddingValues(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        items(state.folders, key = { it.path }) { folder ->
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { onOpenFolder(folder.path) }
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("📁", fontSize = 24.sp)
+                    Spacer(Modifier.size(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(folder.name, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            folder.path,
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(
+                        "${folder.count.toPersianDigits()} فایل · ${folder.bytes.formatBytesPrecise()}",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.ChangesContent(state: FilesUiState) {
+    if (!state.hasPrevious) {
+        EmptyBox(
+            title = "اسکن قبلی‌ای نیست",
+            hint = "برای دیدن تغییرها، دست‌کم دو اسکن کامل لازم است."
+        )
+        return
+    }
+    LazyColumn(
+        modifier = Modifier.weight(1f),
+        contentPadding = PaddingValues(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        item {
+            ChangeHeader("تازه", state.changes.added.size, "فایل‌هایی که در اسکن قبلی نبودند")
+        }
+        items(state.changes.added, key = { "added-${it.id}" }) { ChangeRow(it) }
+
+        item {
+            ChangeHeader("حذف‌شده", state.changes.removed.size, "فایل‌هایی که دیگر در گوشی نیستند")
+        }
+        items(state.changes.removed, key = { "removed-${it.id}" }) { ChangeRow(it) }
+
+        item {
+            ChangeHeader("بزرگ‌شده", state.changes.grown.size, "همان فایل، با حجم بیشتر")
+        }
+        items(state.changes.grown, key = { "grown-${it.id}" }) { ChangeRow(it) }
+    }
+}
+
+@Composable
+private fun ChangeHeader(title: String, count: Int, hint: String) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp)) {
+        Text(
+            "$title (${count.toPersianDigits()})",
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Text(hint, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun ChangeRow(file: ScannedFile) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        MediaThumb(
+            path = file.path,
+            mimeType = file.mimeType,
+            modifier = Modifier.size(40.dp),
+            corner = 8.dp
+        )
+        Spacer(Modifier.size(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                file.name,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                file.sizeBytes.formatBytesPrecise(),
+                fontSize = 10.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyBox(title: String, hint: String) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.size(6.dp))
+        Text(
+            hint,
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+    }
+}
