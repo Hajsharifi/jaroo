@@ -61,11 +61,11 @@ class TrashManagerTest {
     @After
     fun tearDown() = db.close()
 
-    private fun scanned(path: File, size: Long = 10) = ScannedFile(
+    private fun scanned(path: File, size: Long = path.length()) = ScannedFile(
         path = path.absolutePath,
         name = path.name,
         sizeBytes = size,
-        lastModifiedEpochMs = 5,
+        lastModifiedEpochMs = path.lastModified(),
         mimeType = "image/jpeg",
         width = 1,
         height = 1,
@@ -88,6 +88,7 @@ class TrashManagerTest {
         assertEquals(1, result.moved)
         assertEquals(0, result.failed)
         assertFalse(f.exists())
+        assertTrue("trash must stay out of the gallery", File(trashRoot, ".nomedia").exists())
 
         val entries = repo.getActiveEntriesSync()
         assertEquals(1, entries.size)
@@ -148,15 +149,28 @@ class TrashManagerTest {
     fun emptyPurgesFilesAndReportsFreedBytes() = runBlocking {
         val a = source("d.jpg")
         val b = source("e.jpg")
-        manager.moveToTrash(listOf(scanned(a, 100), scanned(b, 200)))
+        manager.moveToTrash(listOf(scanned(a), scanned(b)))
 
         val result = manager.empty()
 
         assertEquals(2, result.purged)
-        assertEquals(300L, result.freedBytes)
+        assertEquals(2L, result.freedBytes)
         assertTrue(repo.getActiveEntriesSync().isEmpty())
-        assertTrue(trashRoot.listFiles().isNullOrEmpty())
+        assertTrue(trashRoot.listFiles().orEmpty().none { it.name != ".nomedia" })
         assertEquals(2, notifier.deleted.size)
+    }
+
+    @Test
+    fun refusesAFileThatChangedSinceTheScan() = runBlocking {
+        val f = source("changed.jpg", "old")
+        val row = scanned(f)
+        f.writeText("new content")
+
+        val result = manager.moveToTrash(listOf(row))
+
+        assertEquals(0, result.moved)
+        assertEquals(1, result.failed)
+        assertTrue(f.exists())
     }
 
     @Test

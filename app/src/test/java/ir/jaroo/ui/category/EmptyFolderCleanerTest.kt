@@ -30,6 +30,26 @@ class EmptyFolderCleanerTest {
     }
 
     @Test
+    fun refusesStandardStorageRoots() {
+        val dcim = File(tmp.root, "DCIM").apply { mkdirs() }
+        assertFalse(EmptyFolderCleaner.deleteIfEmpty(dcim.absolutePath))
+        assertTrue(dcim.exists())
+    }
+
+    @Test
+    fun allowsAnEmptyChildOfAStandardRoot() {
+        val child = File(tmp.root, "DCIM/empty").apply { mkdirs() }
+        assertTrue(EmptyFolderCleaner.deleteIfEmpty(child.absolutePath))
+    }
+
+    @Test
+    fun refusesOtherAppsMediaFolders() {
+        val dir = File(tmp.root, "Android/media/com.other/empty").apply { mkdirs() }
+        assertFalse(EmptyFolderCleaner.deleteIfEmpty(dir.absolutePath))
+        assertTrue(dir.exists())
+    }
+
+    @Test
     fun refusesMissingDirectory() {
         assertFalse(EmptyFolderCleaner.deleteIfEmpty(File(tmp.root, "missing").absolutePath))
     }

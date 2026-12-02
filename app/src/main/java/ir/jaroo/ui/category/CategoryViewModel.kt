@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 data class CategoryUiState(
     val tag: String = "",
@@ -226,6 +227,14 @@ class CategoryViewModel(application: Application) : AndroidViewModel(application
 
     private fun trash(files: List<ScannedFile>) {
         if (files.isEmpty()) return
+        if (!TrashGuard.canTrash(files, _state.value.groups) { File(it).isFile }) {
+            _state.value = _state.value.copy(
+                message = "نسخهٔ نگه‌داشتنی یکی از گروه‌ها دیگر روی گوشی نیست؛ " +
+                    "فهرست را تازه کردم. یک اسکن تازه بزن."
+            )
+            load()
+            return
+        }
         val ids = files.map { it.id }.toSet()
         viewModelScope.launch {
             _state.value = _state.value.copy(busy = true, message = null)

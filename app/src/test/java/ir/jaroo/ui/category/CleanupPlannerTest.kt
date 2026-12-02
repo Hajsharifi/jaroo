@@ -41,6 +41,7 @@ class CleanupPlannerTest {
         assertEquals(setOf(2L), plan.ids)
         assertEquals(1, plan.groups)
         assertEquals(100L, plan.bytes)
+        assertEquals(setOf("/a.jpg"), plan.keepPaths)
     }
 
     @Test
@@ -54,6 +55,16 @@ class CleanupPlannerTest {
 
         assertEquals(1, plan.count)
         assertEquals(700L, plan.bytes)
+    }
+
+    @Test
+    fun nearOnlyDuplicatesAreNotInTheAutomaticPlan() {
+        val files = listOf(
+            file(1, "/a.jpg", phash = 0L),
+            file(2, "/b.jpg", phash = 2L)
+        )
+
+        assertTrue(CleanupPlanner.build(files).isEmpty)
     }
 
     @Test

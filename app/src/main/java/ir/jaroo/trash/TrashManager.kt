@@ -12,6 +12,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.math.abs
 
 data class MoveResult(
     val moved: Int,
@@ -52,6 +53,7 @@ class TrashManager(
     suspend fun moveToTrash(files: List<ScannedFile>): MoveResult = withContext(Dispatchers.IO) {
         processLock.withLock {
             if (!ops.exists(trashRoot)) trashRoot.mkdirs()
+            ensureNoMedia()
 
             var moved = 0
             var failed = 0
@@ -62,6 +64,13 @@ class TrashManager(
                 if (!seenPaths.add(file.path)) continue
                 val source = File(file.path)
                 if (!ops.isFile(source)) {
+                    failed++
+                    continue
+                }
+                // The scan row can be stale: the user may have edited, replaced
+                // or deleted the file since the scan. Never trash a file whose
+                // size or modification time no longer matches what was reviewed.
+                if (!isFresh(source, file)) {
                     failed++
                     continue
                 }
@@ -207,6 +216,7 @@ class TrashManager(
     suspend fun recover(): Int = withContext(Dispatchers.IO) {
         processLock.withLock {
             if (!ops.exists(trashRoot)) return@withLock 0
+            ensureNoMedia()
 
             var repaired = 0
             for (entry in repository.getPendingEntriesSync()) {
@@ -232,7 +242,7 @@ class TrashManager(
     private suspend fun adoptOrphans(): Int {
         val known = repository.allTrashPaths().toSet()
         val orphans = trashRoot.listFiles()
-            ?.filter { it.isFile && it.absolutePath !in known }
+            ?.filter { it.isFile && it.name != ".nomedia" && it.absolutePath !in known }
             ?: return 0
 
         var adopted = 0
@@ -255,6 +265,21 @@ class TrashManager(
             if (inserted) adopted++
         }
         return adopted
+    }
+
+    /** Keeps the trash out of the gallery; the notifier only removes the old path. */
+    private fun ensureNoMedia() {
+        val marker = File(trashRoot, ".nomedia")
+        if (!marker.exists()) runCatching { marker.writeText("") }
+    }
+
+    private fun isFresh(source: File, row: ScannedFile): Boolean {
+        if (source.length() != row.sizeBytes) return false
+        if (row.lastModifiedEpochMs > 0L) {
+            val delta = abs(source.lastModified() - row.lastModifiedEpochMs)
+            if (delta > 2_000L) return false
+        }
+        return true
     }
 
     private suspend fun recoverMove(entry: TrashEntry) {

@@ -119,6 +119,16 @@ class ScanService : Service() {
                 )
 
                 val sessionId = resumableSessionId(scanRepo)
+                val latest = scanRepo.getLatestSession()
+                val previousSession = if (latest?.isCompleted == true) {
+                    latest
+                } else {
+                    scanRepo.getPreviousSession()
+                }
+                val previousFiles = previousSession
+                    ?.let { fileRepo.getAllFilesBySession(it.id) }
+                    ?.associateBy { it.path }
+                    .orEmpty()
 
                 val coordinator = ScanCoordinator(
                     enumerator = FileEnumerator(config),
@@ -135,6 +145,7 @@ class ScanService : Service() {
 
                 val result = coordinator.scan(
                     sessionId = sessionId,
+                    previousFiles = previousFiles,
                     estimatedTotalFiles = { estimateFileCount() },
                     onProgress = { snapshot -> publish(snapshot, progressStore) }
                 )

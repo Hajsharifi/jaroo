@@ -51,6 +51,7 @@ class ScanCoordinator(
 
     suspend fun scan(
         sessionId: Long,
+        previousFiles: Map<String, ScannedFile> = emptyMap(),
         estimatedTotalFiles: () -> Int = { 0 },
         onProgress: (ScanProgress) -> Unit = {}
     ): ScanResult {
@@ -79,12 +80,15 @@ class ScanCoordinator(
 
             seenPaths += raw.path
             val stored = existing[raw.path]
-            val unchanged = stored != null &&
-                stored.sizeBytes == raw.sizeBytes &&
-                stored.lastModifiedEpochMs == raw.lastModifiedEpochMs
+            // A completed previous session is a hash source, not a row to update:
+            // the new session must get its own rows.
+            val reference = stored ?: previousFiles[raw.path]
+            val unchanged = reference != null &&
+                reference.sizeBytes == raw.sizeBytes &&
+                reference.lastModifiedEpochMs == raw.lastModifiedEpochMs
 
             val meta = try {
-                if (unchanged) stored?.toFileMeta() else readMetadata(raw)
+                if (unchanged) reference?.toFileMeta() else readMetadata(raw)
             } catch (t: Throwable) {
                 if (t is CancellationException) throw t
                 errors++
@@ -96,8 +100,8 @@ class ScanCoordinator(
                 meta = meta,
                 id = stored?.id,
                 unchanged = unchanged,
-                blurScore = stored?.blurScore,
-                createdAt = stored?.createdAt
+                blurScore = reference?.blurScore,
+                createdAt = reference?.createdAt
             )
 
             filesSeen++
@@ -122,6 +126,7 @@ class ScanCoordinator(
             hashCollected(
                 collected = collected,
                 existing = existing,
+                previousFiles = previousFiles,
                 totalFiles = totalFiles,
                 filesSeen = filesSeen,
                 bytesScanned = bytesScanned,
@@ -305,6 +310,7 @@ class ScanCoordinator(
     private suspend fun hashCollected(
         collected: List<EnrichedFile>,
         existing: Map<String, ScannedFile>,
+        previousFiles: Map<String, ScannedFile>,
         totalFiles: Int,
         filesSeen: Int,
         bytesScanned: Long,
@@ -339,7 +345,7 @@ class ScanCoordinator(
         val partials = ArrayList<EnrichedFile>(collected.size)
         for (item in collected) {
             if (isCancelled()) throw HashCancelledException()
-            val stored = existing[item.raw.path]
+            val stored = existing[item.raw.path] ?: previousFiles[item.raw.path]
             val isImage = item.meta?.mimeType?.startsWith("image/") == true
 
             var hashed = item
@@ -366,12 +372,16 @@ class ScanCoordinator(
             if (shouldReport(done)) report(hashed.raw.path)
         }
 
+        // Group every file that has a prefix, including files whose full hash
+        // was reused from a previous scan. A new copy must be compared against
+        // those stored hashes, not left alone in its own group.
         val fullNeeded = partials
-            .filter { it.hashPrefix != null && it.hashFull == null }
+            .filter { it.hashPrefix != null }
             .groupBy { it.raw.sizeBytes to it.hashPrefix }
-            .filterValues { it.size > 1 }
             .values
+            .filter { group -> group.size > 1 && group.any { it.hashFull == null } }
             .flatten()
+            .filter { it.hashFull == null }
 
         val totalWork = collected.size + fullNeeded.size
         var exact = collected.size

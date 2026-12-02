@@ -63,8 +63,8 @@ class PerceptualHashTest {
     }
 
     @Test
-    fun nearDuplicateGroupingIsTransitive() {
-        // three hashes where 1~2 and 2~3 but 1 is far from 3
+    fun nearDuplicateGroupingDoesNotChainDistantImages() {
+        // 1~2 and 2~3, but 1 is far from 3. Complete linkage keeps 3 out.
         val h1 = 0L
         val h2 = 0b11L            // distance 2 from h1
         val h3 = 0b1111L          // distance 2 from h2, 4 from h1
@@ -73,7 +73,7 @@ class PerceptualHashTest {
             maxDistance = 2
         )
         assertEquals(1, groups.size)
-        assertEquals(setOf("a", "b", "c"), groups[0].toSet())
+        assertEquals(setOf("a", "b"), groups[0].toSet())
     }
 
     @Test

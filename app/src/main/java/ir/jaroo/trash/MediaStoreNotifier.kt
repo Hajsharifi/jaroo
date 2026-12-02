@@ -11,7 +11,8 @@ interface MediaStoreNotifier {
 
 class AndroidMediaStoreNotifier(private val context: Context) : MediaStoreNotifier {
     override fun onFileMoved(oldPath: String, newPath: String) {
-        MediaScannerConnection.scanFile(context, arrayOf(newPath), null, null)
+        // Only the old path is rescanned so the gallery drops it. The new path
+        // lives in the trash, which has a .nomedia marker and must stay hidden.
         MediaScannerConnection.scanFile(context, arrayOf(oldPath), null, null)
     }
 

@@ -441,6 +441,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         if (_state.value.planBusy) return
         viewModelScope.launch {
             _state.value = _state.value.copy(planBusy = true)
+            if (plan.keepPaths.any { !File(it).isFile }) {
+                addAssistant(
+                    "نسخهٔ نگه‌داشتنی یکی از گروه‌ها دیگر روی گوشی نیست؛ طرح لغو شد. " +
+                        "یک اسکن تازه بزن."
+                )
+                _state.value = _state.value.copy(pendingPlan = null, planBusy = false)
+                return@launch
+            }
             val session = withContext(Dispatchers.IO) { scanRepo.getLatestSession() }
             val files = withContext(Dispatchers.IO) {
                 session?.let { fileRepo.getAllFilesBySession(it.id) }.orEmpty()

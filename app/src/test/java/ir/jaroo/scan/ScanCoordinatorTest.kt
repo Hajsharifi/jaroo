@@ -232,6 +232,37 @@ class ScanCoordinatorTest {
     }
 
     @Test
+    fun secondCompleteScanReusesHashesFromPreviousSession() = runBlocking {
+        write("DCIM/a.jpg", seed = 3)
+        write("DCIM/b.jpg", seed = 3)
+        val hasher = CountingHasher()
+        coordinator(hasher = hasher).scan(sessionId)
+        val partials = hasher.partialCalls
+        val fulls = hasher.fullCalls
+        val previous = fileRepo.getAllFilesBySession(sessionId).associateBy { it.path }
+        val second = scanRepo.createSession(ScanSession(startedAt = 2))
+
+        coordinator(hasher = hasher).scan(second, previousFiles = previous)
+
+        assertEquals(partials, hasher.partialCalls)
+        assertEquals(fulls, hasher.fullCalls)
+        assertEquals(2, fileRepo.getAllFilesBySession(second).size)
+        assertEquals(2, fileRepo.getAllFilesBySession(sessionId).size)
+    }
+
+    @Test
+    fun aNewCopyOfAnAlreadyHashedFileIsStillDetected() = runBlocking {
+        write("DCIM/a.jpg", seed = 3)
+        write("DCIM/b.jpg", seed = 3)
+        coordinator().scan(sessionId)
+        write("DCIM/c.jpg", seed = 3)
+
+        coordinator().scan(sessionId)
+
+        assertEquals(3, fileRepo.filesByTag("DUPLICATE_EXACT", sessionId).size)
+    }
+
+    @Test
     fun cancelKeepsPartialResults() = runBlocking {
         write("DCIM/a.jpg", seed = 1)
         write("DCIM/b.jpg", seed = 2)
