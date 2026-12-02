@@ -7,6 +7,8 @@ import ir.jaroo.data.db.dao.TagDao
 import ir.jaroo.data.db.entity.FileTag
 import ir.jaroo.data.db.entity.FileTagCrossRef
 import ir.jaroo.data.db.entity.ScannedFile
+import ir.jaroo.data.repo.FileRepository
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -62,6 +64,17 @@ class DataLayerTest {
         assertNotNull(retrieved)
         assertEquals(f.path, retrieved?.path)
         assertEquals(f.sizeBytes, retrieved?.sizeBytes)
+    }
+
+    @Test
+    fun saveFileWithTagsWritesBothInOneCall() = runBlocking {
+        tagDao.insertTags(listOf(FileTag("LARGE_FILE", "LARGE_FILE")))
+        val repo = FileRepository(database)
+        val f = file("/storage/emulated/0/DCIM/IMG_1.jpg", 2_000_000)
+
+        val id = repo.saveFileWithTags(f, setOf("LARGE_FILE"))
+
+        assertEquals(listOf("LARGE_FILE"), repo.getTagsForFile(id).first().map { it.name })
     }
 
     @Test

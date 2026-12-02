@@ -519,14 +519,7 @@ class ScanCoordinator(
             updatedAt = clock()
         )
 
-        val fileId = if (item.id == null) {
-            fileRepository.insertFile(entity)
-        } else {
-            fileRepository.updateFile(entity)
-            item.id
-        }
-
-        fileRepository.setTagRefs(fileId, tags.map { it.name }.toSet())
+        fileRepository.saveFileWithTags(entity, tags.map { it.name }.toSet())
     }
 
     private fun shouldReport(done: Int): Boolean = progressEvery <= 0 || done % progressEvery == 0

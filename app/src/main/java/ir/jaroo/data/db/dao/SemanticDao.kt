@@ -25,9 +25,6 @@ interface SemanticDao {
     @Query("SELECT COUNT(*) FROM semantic_vectors")
     suspend fun count(): Int
 
-    @Query("SELECT path FROM semantic_vectors WHERE modelId = :modelId")
-    suspend fun indexedPaths(modelId: String): List<String>
-
     @Query("SELECT path, modifiedEpochMs, sizeBytes FROM semantic_vectors WHERE modelId = :modelId")
     suspend fun indexedItems(modelId: String): List<IndexedItem>
 

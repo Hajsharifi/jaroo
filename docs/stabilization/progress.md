@@ -23,6 +23,7 @@
 | ۱۴ | UI + پشتیبان + جست‌وجوی مشابه (بتا ۱۸) | ✅ | ۲۷۳ تست، کرش‌لاگ، بکاپ، مشابه‌یابی، روند |
 | ۱۵ | ایمنی و درستی (بتا ۱۹) | ✅ | ۲۸۷ تست، near محافظه‌کار، سبد امن، اسکن افزایشی |
 | ۱۶ | درستی P1 (بتا ۲۰) | ✅ | ۲۹۶ تست، تاری واقعی، APK versionCode، ایندکس تازه |
+| ۱۷ | کارایی و بهداشت (بتا ۲۱) | ✅ | ۲۹۸ تست، off-main، تراکنش، حذف کد مرده، CI |
 
 ## فاز ۱ — ایمنی دیتابیس
 
@@ -425,6 +426,30 @@
 - [x] ۲۹۶ تست، ۰ خطا.
 
 **موکول:** pin کردن URL مدل‌ها (شبکه بسته بود)، پیشرفت/لغو SHA-256، P2/P3.
+
+## نسخهٔ ۲۱ — کارایی و بهداشت (بتا ۲۱)
+
+**تغییرها**
+
+- `CategoryViewModel`: `DuplicateGroups.build` همراه با `DuplicateAdvisor` روی
+  `Dispatchers.Default`؛ خوشه‌بندی O(n²) از رشتهٔ اصلی خارج شد.
+- `FileRepository.saveFileWithTags`: درج/به‌روزرسانی فایل و برچسب‌ها در یک
+  `withTransaction`؛ `ScanCoordinator.persist` از آن استفاده می‌کند.
+- `FileEnumerator`: مجموعهٔ `visited` روی canonical path برای جلوگیری از حلقهٔ
+  symlink.
+- حذف `app/src/main/cpp/`، `logging-interceptor`، شاخهٔ legacy مجوز،
+  `composeOptions.kotlinCompilerExtensionVersion`، و `indexedPaths` بی‌استفاده.
+- اصلاح نام تکراری در `file_paths.xml`.
+- CI گیت‌هاب + به‌روزرسانی README/RELEASE_NOTES.
+
+**پذیرش**
+
+- [x] ذخیرهٔ فایل+برچسب در یک تراکنش (تست).
+- [x] پیمایش با symlink حلقه‌ای تمام می‌شود (تست).
+- [x] کامپایل و بیلد.
+- [x] ۲۹۸ تست، ۰ خطا.
+
+**موکول:** یک پیمایش واحد، صفحه‌بندی ایندکس، AGP/Kotlin، R8، LICENSE، pin مدل‌ها.
 
 ## موارد باز
 

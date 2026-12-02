@@ -2,10 +2,12 @@ package ir.jaroo.scan
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.nio.file.Files
 
 class FileEnumeratorTest {
 
@@ -100,6 +102,20 @@ class FileEnumeratorTest {
     fun missingRootYieldsNothing() {
         val cfg = ScanConfig(rootPath = "${tmp.root.absolutePath}/does-not-exist")
         assertTrue(FileEnumerator(cfg).enumerate().toList().isEmpty())
+    }
+
+    @Test
+    fun symlinkLoopTerminates() {
+        write(1000, "DCIM/a.jpg")
+        val link = File(tmp.root, "loop")
+        val created = runCatching {
+            Files.createSymbolicLink(link.toPath(), tmp.root.toPath())
+        }.isSuccess
+        assumeTrue("filesystem does not support symlinks", created)
+
+        val files = FileEnumerator(config()).enumerate().toList()
+
+        assertEquals(1, files.size)
     }
 
     @Test

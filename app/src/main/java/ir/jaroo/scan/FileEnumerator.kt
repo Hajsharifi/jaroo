@@ -60,9 +60,12 @@ class FileEnumerator(private val config: ScanConfig) {
 
         val pending = ArrayDeque<File>()
         pending.add(root)
+        val visited = mutableSetOf<String>()
 
         while (pending.isNotEmpty()) {
             val dir = pending.removeFirst()
+            val key = runCatching { dir.canonicalPath }.getOrDefault(dir.absolutePath)
+            if (!visited.add(key)) continue // symlink loop or duplicate path
             val children = dir.listFiles() ?: continue // unreadable → skip
 
             for (child in children) {

@@ -125,12 +125,12 @@ class CategoryViewModel(application: Application) : AndroidViewModel(application
             val files = withContext(Dispatchers.IO) {
                 SelectionCalculator.dedupeByPath(fileRepo.filesByTag(tag, session.id))
             }
-            val advice = withContext(Dispatchers.Default) {
-                DuplicateAdvisor.advise(files, tag)
+            val (advice, groups) = withContext(Dispatchers.Default) {
+                DuplicateAdvisor.advise(files, tag) to DuplicateGroups.build(files, tag)
             }
             _state.value = _state.value.copy(
                 files = files,
-                groups = DuplicateGroups.build(files, tag),
+                groups = groups,
                 folders = emptyList(),
                 kindFilter = _state.value.kindFilter?.takeIf { kind ->
                     files.any { it.kind == kind.name }

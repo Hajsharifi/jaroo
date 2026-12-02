@@ -88,12 +88,28 @@ class FileRepository constructor(
     suspend fun getUnionBytes(tags: List<String>, sessionId: Long): Long =
         tagDao.unionBytes(tags, sessionId) ?: 0
 
-private suspend fun replaceTagRefs(fileId: Long, tags: Set<String>) {
+    private suspend fun replaceTagRefs(fileId: Long, tags: Set<String>) {
         tagDao.deleteCrossRefsForFile(fileId)
         if (tags.isNotEmpty()) tagDao.insertCrossRefs(tags.map { FileTagCrossRef(fileId, it) })
     }
 
     suspend fun setTagRefs(fileId: Long, tags: Set<String>) = replaceTagRefs(fileId, tags)
+
+    /**
+     * Writes the file row and its tags in one transaction. A crash can no longer
+     * leave a file with half of its categories.
+     */
+    suspend fun saveFileWithTags(file: ScannedFile, tags: Set<String>): Long =
+        database.withTransaction {
+            val id = if (file.id == 0L) {
+                fileDao.insert(file)
+            } else {
+                fileDao.update(file)
+                file.id
+            }
+            replaceTagRefs(id, tags)
+            id
+        }
 
     /** Replaces every member of one tag without touching the other tags. */
     suspend fun replaceTagMembers(tag: String, fileIds: Set<Long>) {
