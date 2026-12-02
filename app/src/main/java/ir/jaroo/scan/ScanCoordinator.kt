@@ -67,7 +67,24 @@ class ScanCoordinator(
         var cancelled = false
 
         val estimate = runCatching { estimatedTotalFiles() }.getOrDefault(0).coerceAtLeast(0)
-        val totalFiles = countFiles(estimate, onProgress)
+        val tree = enumerator.scanTree { counted ->
+            if (counted % COUNT_PROGRESS_EVERY == 0) {
+                onProgress(
+                    ScanProgressCalculator.at(
+                        phase = ScanPhase.COUNTING,
+                        fraction = if (estimate > 0) counted.toFloat() / estimate else 0f,
+                        filesSeen = counted,
+                        totalFiles = 0,
+                        bytesScanned = 0L,
+                        currentPath = null
+                    )
+                )
+            }
+        }
+        val totalFiles = tree.files.size
+        onProgress(
+            ScanProgressCalculator.at(ScanPhase.COUNTING, 1f, totalFiles, totalFiles, 0L, null)
+        )
 
         val collected = mutableListOf<EnrichedFile>()
         val seenPaths = mutableSetOf<String>()
@@ -75,7 +92,7 @@ class ScanCoordinator(
         var bytesScanned = 0L
 
         val metadataStartedAt = clock()
-        for (raw in enumerator.enumerate()) {
+        for (raw in tree.files) {
             if (isCancelled()) {
                 cancelled = true
                 break
@@ -228,7 +245,7 @@ class ScanCoordinator(
             runCatching {
                 emptyFolderRepository?.replaceForSession(
                     sessionId = sessionId,
-                    paths = enumerator.emptyDirectories().map { it.absolutePath }
+                    paths = tree.emptyDirectories.map { it.absolutePath }
                 )
             }
         }
@@ -273,30 +290,6 @@ class ScanCoordinator(
             bytesScanned = bytesScanned,
             errors = errors
         )
-    }
-
-    /** First pass: learn the exact number of candidate files. */
-    private fun countFiles(estimate: Int, onProgress: (ScanProgress) -> Unit): Int {
-        var counted = 0
-        for (_raw in enumerator.enumerate()) {
-            counted++
-            if (counted % COUNT_PROGRESS_EVERY == 0) {
-                onProgress(
-                    ScanProgressCalculator.at(
-                        phase = ScanPhase.COUNTING,
-                        fraction = if (estimate > 0) counted.toFloat() / estimate else 0f,
-                        filesSeen = counted,
-                        totalFiles = 0,
-                        bytesScanned = 0L,
-                        currentPath = null
-                    )
-                )
-            }
-        }
-        onProgress(
-            ScanProgressCalculator.at(ScanPhase.COUNTING, 1f, counted, counted, 0L, null)
-        )
-        return counted
     }
 
     /**

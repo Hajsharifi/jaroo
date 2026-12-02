@@ -42,6 +42,12 @@ data class RawFile(
     val lastModifiedEpochMs: Long
 )
 
+/** Files and empty directories collected in one tree walk. */
+data class ScanTree(
+    val files: List<RawFile>,
+    val emptyDirectories: List<File>
+)
+
 /**
  * Walks [ScanConfig.rootPath] and yields candidate files.
  *
@@ -98,6 +104,67 @@ class FileEnumerator(private val config: ScanConfig) {
         if (file.length() < config.minFileSizeBytes) return false
         if (!config.includeHidden && file.isHidden) return false
         return file.canRead()
+    }
+
+    /**
+     * One walk that collects both the files to scan and the empty directories.
+     *
+     * The old scanner walked the tree three times (count, scan, empty folders).
+     * This version walks once; [onCount] reports the running file count so the
+     * counting phase still has progress. Any file counts as content for the
+     * empty-folder rule, even if it is below the scan size filter.
+     */
+    fun scanTree(onCount: (Int) -> Unit = {}): ScanTree {
+        val root = File(config.rootPath)
+        if (!root.isDirectory) return ScanTree(emptyList(), emptyList())
+
+        val files = mutableListOf<RawFile>()
+        val emptyCandidates = mutableListOf<File>()
+        val visited = mutableSetOf<String>()
+
+        fun walk(dir: File): Boolean {
+            val key = runCatching { dir.canonicalPath }.getOrDefault(dir.absolutePath)
+            if (!visited.add(key)) return true
+            val children = dir.listFiles() ?: return true
+
+            var hasContent = false
+            for (child in children) {
+                if (child.isDirectory) {
+                    val skipped = config.isProtectedDirectory(child.absolutePath) ||
+                        (!config.includeHidden && child.isHidden)
+                    if (skipped) {
+                        hasContent = true
+                    } else if (walk(child)) {
+                        hasContent = true
+                    }
+                } else {
+                    hasContent = true
+                    if (passesFilters(child)) {
+                        files += RawFile(
+                            path = child.absolutePath,
+                            name = child.name,
+                            sizeBytes = child.length(),
+                            lastModifiedEpochMs = child.lastModified()
+                        )
+                        onCount(files.size)
+                    }
+                }
+            }
+
+            if (!hasContent && dir.absolutePath != root.absolutePath) {
+                emptyCandidates += dir
+            }
+            return hasContent
+        }
+
+        walk(root)
+
+        val candidatePaths = emptyCandidates.mapTo(mutableSetOf()) { it.absolutePath }
+        val empty = emptyCandidates.filter { dir ->
+            val parent = dir.parentFile ?: return@filter true
+            parent.absolutePath !in candidatePaths
+        }
+        return ScanTree(files = files, emptyDirectories = empty)
     }
 
     /**

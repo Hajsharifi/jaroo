@@ -105,6 +105,17 @@ class FileEnumeratorTest {
     }
 
     @Test
+    fun scanTreeCollectsFilesAndEmptyDirectoriesInOnePass() {
+        write(1000, "DCIM/a.jpg")
+        File(tmp.root, "empty/nested").mkdirs()
+
+        val tree = FileEnumerator(config()).scanTree()
+
+        assertEquals(1, tree.files.size)
+        assertEquals(listOf("empty"), tree.emptyDirectories.map { it.name })
+    }
+
+    @Test
     fun symlinkLoopTerminates() {
         write(1000, "DCIM/a.jpg")
         val link = File(tmp.root, "loop")
