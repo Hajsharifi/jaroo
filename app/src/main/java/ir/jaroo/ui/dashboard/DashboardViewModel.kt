@@ -4,11 +4,11 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import ir.jaroo.data.db.JarooDatabase
+import ir.jaroo.data.repo.EmptyFolderRepository
 import ir.jaroo.data.repo.FileRepository
 import ir.jaroo.data.repo.ScanRepository
 import ir.jaroo.data.repo.TrashRepository
 import ir.jaroo.di.DatabaseModule
-import ir.jaroo.scan.CategoryCatalog
 import ir.jaroo.scan.ScanProgressBus
 import ir.jaroo.scan.metadata.AndroidStorageStatsProvider
 import ir.jaroo.service.ScanService
@@ -25,6 +25,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     private val fileRepo by lazy { FileRepository(db) }
     private val scanRepo by lazy { ScanRepository(db) }
     private val trashRepo by lazy { TrashRepository(db) }
+    private val emptyFolderRepo by lazy { EmptyFolderRepository(db) }
     private val statsProvider = AndroidStorageStatsProvider()
 
     private val _state = MutableStateFlow(DashboardState())
@@ -55,20 +56,13 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 val stats = withContext(Dispatchers.IO) {
                     fileRepo.getTagStatsForSession(latest.id)
                 }
-                val counts = stats.associate { it.tagName to it }
-
-                CategoryCatalog.orderedNames.mapNotNull { name ->
-                    val s = counts[name] ?: return@mapNotNull null
-                    val info = CategoryCatalog.info(name)
-                    CategorySummary(
-                        tag = name,
-                        title = info.title,
-                        count = s.count,
-                        totalBytes = s.totalSize,
-                        isWarning = info.warning,
-                        aiHint = info.fallbackHint
-                    )
+                val emptyFolderCount = withContext(Dispatchers.IO) {
+                    emptyFolderRepo.countBySession(latest.id)
                 }
+                DashboardCategories.build(
+                    stats = stats.associate { it.tagName to it },
+                    emptyFolderCount = emptyFolderCount
+                )
             }
 
             val previous = _state.value

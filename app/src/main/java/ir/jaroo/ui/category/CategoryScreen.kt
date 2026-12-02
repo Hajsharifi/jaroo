@@ -18,8 +18,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -45,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import ir.jaroo.data.db.entity.EmptyFolder
 import ir.jaroo.data.db.entity.ScannedFile
 import ir.jaroo.ui.components.MediaPreviewDialog
 import ir.jaroo.ui.components.MediaThumb
@@ -57,6 +61,7 @@ fun CategoryScreen(tag: String, onBack: () -> Unit = {}) {
     val vm: CategoryViewModel = viewModel()
     val state by vm.state.collectAsStateWithLifecycle()
     var preview by remember { mutableStateOf<ScannedFile?>(null) }
+    var pendingDelete by remember { mutableStateOf<EmptyFolder?>(null) }
 
     LaunchedEffect(tag) { vm.init(tag) }
 
@@ -84,11 +89,31 @@ fun CategoryScreen(tag: String, onBack: () -> Unit = {}) {
             WarningBanner()
         }
 
-        if (state.hasAdvice) {
+        if (state.hasAdvice && !state.isFolderCategory) {
             AdviceBar(state, onSelectSuggested = vm::selectSuggested)
         }
 
-        if (state.files.isEmpty()) {
+        if (state.isFolderCategory) {
+            if (state.folders.isEmpty()) {
+                EmptyCategory(
+                    title = "پوشهٔ خالی‌ای نیست",
+                    hint = "همهٔ پوشه‌ها فایل دارند یا هنوز اسکن تازه‌ای نزده‌ای."
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                    contentPadding = PaddingValues(vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(state.folders, key = { it.id }) { folder ->
+                        FolderRow(
+                            folder = folder,
+                            onDelete = { pendingDelete = folder }
+                        )
+                    }
+                }
+            }
+        } else if (state.files.isEmpty()) {
             EmptyCategory()
         } else {
             LazyVerticalGrid(
@@ -127,25 +152,27 @@ fun CategoryScreen(tag: String, onBack: () -> Unit = {}) {
             }
         }
 
-        Surface(
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 3.dp,
-            shadowElevation = 8.dp
-        ) {
-            Button(
-                onClick = vm::moveSelectedToTrash,
-                enabled = state.selectedIds.isNotEmpty() && !state.busy,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(12.dp)
+        if (!state.isFolderCategory) {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 3.dp,
+                shadowElevation = 8.dp
             ) {
-                Text(
-                    if (state.selectedIds.isEmpty()) "موارد را انتخاب کن"
-                    else "انتقال ${state.selectedIds.size.toPersianDigits()} فایل " +
-                        "(${state.selectedBytes.formatBytesPrecise()}) به سبد",
-                    fontSize = 13.sp
-                )
+                Button(
+                    onClick = vm::moveSelectedToTrash,
+                    enabled = state.selectedIds.isNotEmpty() && !state.busy,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(12.dp)
+                ) {
+                    Text(
+                        if (state.selectedIds.isEmpty()) "موارد را انتخاب کن"
+                        else "انتقال ${state.selectedIds.size.toPersianDigits()} فایل " +
+                            "(${state.selectedBytes.formatBytesPrecise()}) به سبد",
+                        fontSize = 13.sp
+                    )
+                }
             }
         }
     }
@@ -161,6 +188,30 @@ fun CategoryScreen(tag: String, onBack: () -> Unit = {}) {
             onTrash = {
                 vm.trashSingle(file.id)
                 preview = null
+            }
+        )
+    }
+
+    pendingDelete?.let { folder ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("حذف پوشهٔ خالی؟") },
+            text = {
+                Text(
+                    "${folder.path}\n\nاین پوشه هیچ فایلی ندارد. حذفش دائمی است و " +
+                        "به سبد بازیافت نمی‌رود."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        vm.deleteFolder(folder)
+                        pendingDelete = null
+                    }
+                ) { Text("حذف") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text("انصراف") }
             }
         )
     }
@@ -187,8 +238,12 @@ private fun CategoryHeader(state: CategoryUiState) {
             )
             Spacer(Modifier.size(6.dp))
             Text(
-                "${state.files.size.toPersianDigits()} فایل · " +
-                    "${state.files.sumOf { it.sizeBytes }.formatBytesPrecise()}",
+                if (state.isFolderCategory) {
+                    "${state.folders.size.toPersianDigits()} پوشهٔ خالی"
+                } else {
+                    "${state.files.size.toPersianDigits()} فایل · " +
+                        "${state.files.sumOf { it.sizeBytes }.formatBytesPrecise()}"
+                },
                 fontSize = 13.sp,
                 color = Color.White.copy(alpha = 0.85f)
             )
@@ -258,7 +313,10 @@ private fun AdviceBar(state: CategoryUiState, onSelectSuggested: () -> Unit) {
 }
 
 @Composable
-private fun EmptyCategory() {
+private fun EmptyCategory(
+    title: String = "فایلی در این دسته نیست",
+    hint: String = "شاید همه را قبلاً حذف کرده‌ای یا اسکن تازه‌ای لازم است."
+) {
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.Center,
@@ -266,13 +324,39 @@ private fun EmptyCategory() {
     ) {
         Text("✨", fontSize = 40.sp)
         Spacer(Modifier.size(10.dp))
-        Text("فایلی در این دسته نیست", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.size(6.dp))
         Text(
-            "شاید همه را قبلاً حذف کرده‌ای یا اسکن تازه‌ای لازم است.",
+            hint,
             fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+    }
+}
+
+@Composable
+private fun FolderRow(folder: EmptyFolder, onDelete: () -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("📁", fontSize = 26.sp)
+            Spacer(Modifier.size(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(folder.name, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.size(2.dp))
+                Text(
+                    folder.path,
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.size(8.dp))
+            TextButton(onClick = onDelete) { Text("حذف پوشه", fontSize = 11.sp) }
+        }
     }
 }
 

@@ -4,12 +4,15 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import ir.jaroo.data.db.JarooDatabase
+import ir.jaroo.data.db.entity.EmptyFolder
 import ir.jaroo.data.db.entity.ScannedFile
+import ir.jaroo.data.repo.EmptyFolderRepository
 import ir.jaroo.data.repo.FileRepository
 import ir.jaroo.data.repo.ScanRepository
 import ir.jaroo.data.repo.TrashRepository
 import ir.jaroo.di.DatabaseModule
 import ir.jaroo.scan.CategoryCatalog
+import ir.jaroo.scan.detect.FileCategory
 import ir.jaroo.trash.AndroidMediaStoreNotifier
 import ir.jaroo.trash.TrashManager
 import kotlinx.coroutines.Dispatchers
@@ -29,13 +32,17 @@ data class CategoryUiState(
     val isWarningCategory: Boolean = false,
     val hint: String? = null,
     val keepIds: Set<Long> = emptySet(),
-    val suggestedDeleteIds: Set<Long> = emptySet()
+    val suggestedDeleteIds: Set<Long> = emptySet(),
+    val folders: List<EmptyFolder> = emptyList()
 ) {
     val selectedBytes: Long
         get() = SelectionCalculator.selectedBytes(selectedIds, files)
 
     val hasAdvice: Boolean
         get() = keepIds.isNotEmpty() || suggestedDeleteIds.isNotEmpty()
+
+    val isFolderCategory: Boolean
+        get() = tag == FileCategory.EMPTY_FOLDER.name
 }
 
 class CategoryViewModel(application: Application) : AndroidViewModel(application) {
@@ -44,6 +51,8 @@ class CategoryViewModel(application: Application) : AndroidViewModel(application
     private val fileRepo by lazy { FileRepository(db) }
     private val scanRepo by lazy { ScanRepository(db) }
     private val trashRepo by lazy { TrashRepository(db) }
+    private val emptyFolderRepo by lazy { EmptyFolderRepository(db) }
+    private var sessionId: Long? = null
 
     private lateinit var trashManager: TrashManager
 
@@ -75,6 +84,22 @@ class CategoryViewModel(application: Application) : AndroidViewModel(application
         if (tag.isEmpty()) return
         viewModelScope.launch {
             val session = withContext(Dispatchers.IO) { scanRepo.getLatestSession() } ?: return@launch
+            sessionId = session.id
+
+            if (tag == FileCategory.EMPTY_FOLDER.name) {
+                val folders = withContext(Dispatchers.IO) {
+                    emptyFolderRepo.getBySession(session.id)
+                }
+                _state.value = _state.value.copy(
+                    folders = folders,
+                    files = emptyList(),
+                    selectedIds = emptySet(),
+                    keepIds = emptySet(),
+                    suggestedDeleteIds = emptySet()
+                )
+                return@launch
+            }
+
             val files = withContext(Dispatchers.IO) {
                 SelectionCalculator.dedupeByPath(fileRepo.filesByTag(tag, session.id))
             }
@@ -83,6 +108,7 @@ class CategoryViewModel(application: Application) : AndroidViewModel(application
             }
             _state.value = _state.value.copy(
                 files = files,
+                folders = emptyList(),
                 keepIds = advice.keepIds,
                 suggestedDeleteIds = advice.suggestedDeleteIds,
                 selectedIds = _state.value.selectedIds.filter { id -> files.any { it.id == id } }.toSet()
@@ -90,13 +116,37 @@ class CategoryViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /** Permanently removes an empty folder after the UI confirmed it. */
+    fun deleteFolder(folder: EmptyFolder) {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(busy = true, message = null)
+            val deleted = withContext(Dispatchers.IO) {
+                EmptyFolderCleaner.deleteIfEmpty(folder.path)
+            }
+            if (deleted) {
+                withContext(Dispatchers.IO) { emptyFolderRepo.delete(folder.id) }
+            }
+            _state.value = _state.value.copy(
+                busy = false,
+                message = if (deleted) {
+                    "پوشهٔ خالی حذف شد."
+                } else {
+                    "این پوشه دیگر خالی نیست؛ چیزی حذف نشد."
+                }
+            )
+            load()
+        }
+    }
+
     fun toggle(id: Long) {
+        if (_state.value.isFolderCategory) return
         _state.value = _state.value.copy(
             selectedIds = SelectionCalculator.toggle(_state.value.selectedIds, id)
         )
     }
 
     fun toggleAll() {
+        if (_state.value.isFolderCategory) return
         val files = _state.value.files
         val all = if (SelectionCalculator.allSelected(_state.value.selectedIds, files)) {
             emptySet()
@@ -108,6 +158,7 @@ class CategoryViewModel(application: Application) : AndroidViewModel(application
 
     /** Selects the copies the advisor suggests removing, never the kept one. */
     fun selectSuggested() {
+        if (_state.value.isFolderCategory) return
         val suggested = _state.value.suggestedDeleteIds
         if (suggested.isEmpty()) return
         _state.value = _state.value.copy(
@@ -120,6 +171,7 @@ class CategoryViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun moveSelectedToTrash() {
+        if (_state.value.isFolderCategory) return
         val selected = _state.value.files.filter { it.id in _state.value.selectedIds }
         if (selected.isEmpty()) return
         trash(selected)
