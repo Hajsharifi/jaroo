@@ -12,6 +12,7 @@ import ir.jaroo.data.repo.ScanRepository
 import ir.jaroo.data.repo.TrashRepository
 import ir.jaroo.di.DatabaseModule
 import ir.jaroo.scan.CategoryCatalog
+import ir.jaroo.scan.DuplicateReconciler
 import ir.jaroo.scan.detect.FileCategory
 import ir.jaroo.trash.AndroidMediaStoreNotifier
 import ir.jaroo.trash.TrashManager
@@ -52,6 +53,7 @@ class CategoryViewModel(application: Application) : AndroidViewModel(application
     private val scanRepo by lazy { ScanRepository(db) }
     private val trashRepo by lazy { TrashRepository(db) }
     private val emptyFolderRepo by lazy { EmptyFolderRepository(db) }
+    private val reconciler by lazy { DuplicateReconciler(fileRepo, scanRepo) }
     private var sessionId: Long? = null
 
     private lateinit var trashManager: TrashManager
@@ -189,6 +191,11 @@ class CategoryViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             _state.value = _state.value.copy(busy = true, message = null)
             val result = withContext(Dispatchers.IO) { trashManager.moveToTrash(files) }
+            if (result.moved > 0) {
+                sessionId?.let { id ->
+                    withContext(Dispatchers.IO) { reconciler.reconcile(id) }
+                }
+            }
             val remaining = _state.value.files.filterNot { it.id in ids }
             _state.value = _state.value.copy(
                 files = remaining,

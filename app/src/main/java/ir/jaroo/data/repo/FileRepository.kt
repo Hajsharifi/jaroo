@@ -1,5 +1,6 @@
 package ir.jaroo.data.repo
 
+import androidx.room.withTransaction
 import ir.jaroo.data.db.JarooDatabase
 import ir.jaroo.data.db.dao.TagDao
 import ir.jaroo.data.db.entity.ScannedFile
@@ -93,6 +94,16 @@ private suspend fun replaceTagRefs(fileId: Long, tags: Set<String>) {
     }
 
     suspend fun setTagRefs(fileId: Long, tags: Set<String>) = replaceTagRefs(fileId, tags)
+
+    /** Replaces every member of one tag without touching the other tags. */
+    suspend fun replaceTagMembers(tag: String, fileIds: Set<Long>) {
+        database.withTransaction {
+            tagDao.deleteCrossRefsForTag(tag)
+            if (fileIds.isNotEmpty()) {
+                tagDao.insertCrossRefs(fileIds.map { FileTagCrossRef(it, tag) })
+            }
+        }
+    }
 
     suspend fun requeryTagsForSession(sessionId: Long): Map<String, Int> {
         val counts = tagDao.getAllTagCountsForSession(sessionId)

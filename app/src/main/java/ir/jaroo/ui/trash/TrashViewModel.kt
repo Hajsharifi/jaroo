@@ -5,8 +5,11 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import ir.jaroo.data.db.JarooDatabase
 import ir.jaroo.data.db.entity.TrashEntry
+import ir.jaroo.data.repo.FileRepository
+import ir.jaroo.data.repo.ScanRepository
 import ir.jaroo.data.repo.TrashRepository
 import ir.jaroo.di.DatabaseModule
+import ir.jaroo.scan.DuplicateReconciler
 import ir.jaroo.trash.AndroidMediaStoreNotifier
 import ir.jaroo.trash.TrashManager
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +31,9 @@ class TrashViewModel(application: Application) : AndroidViewModel(application) {
 
     private val db: JarooDatabase by lazy { DatabaseModule.provideDatabase(application) }
     private val repository by lazy { TrashRepository(db) }
+    private val fileRepo by lazy { FileRepository(db) }
+    private val scanRepo by lazy { ScanRepository(db) }
+    private val reconciler by lazy { DuplicateReconciler(fileRepo, scanRepo) }
 
     private val trashManager: TrashManager by lazy {
         TrashManager(
@@ -54,6 +60,11 @@ class TrashViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _state.value = _state.value.copy(busy = true)
             val result = withContext(Dispatchers.IO) { trashManager.restore(listOf(id)) }
+            if (result.restored > 0) {
+                withContext(Dispatchers.IO) {
+                    scanRepo.getLatestSession()?.let { reconciler.reconcile(it.id) }
+                }
+            }
             _state.value = _state.value.copy(
                 busy = false,
                 message = if (result.restored > 0) "فایل بازگردانده شد" else "بازگردانی ناموفق بود"
