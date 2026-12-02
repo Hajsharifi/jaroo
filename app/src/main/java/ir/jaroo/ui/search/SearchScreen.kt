@@ -54,7 +54,10 @@ import ir.jaroo.util.formatBytesPrecise
 import ir.jaroo.util.toPersianDigits
 
 @Composable
-fun SearchScreen(onNavigateToModels: () -> Unit = {}) {
+fun SearchScreen(
+    onNavigateToModels: () -> Unit = {},
+    onOpenIndex: () -> Unit = {}
+) {
     val vm: SearchViewModel = viewModel()
     val state by vm.state.collectAsStateWithLifecycle()
     var preview by remember { mutableStateOf<RankedResult?>(null) }
@@ -92,15 +95,22 @@ fun SearchScreen(onNavigateToModels: () -> Unit = {}) {
                 SetupCard(
                     title = "هنوز ایندکسی ساخته نشده",
                     body = "با یک دکمه، عکس‌ها، ویدیوها و فایل‌های صوتی به بردار تبدیل " +
-                        "می‌شوند تا بتوانی با توصیف جست‌وجو کنی. این کار یک‌بار انجام " +
-                        "می‌شود و اگر قطع شود، از همان‌جا ادامه پیدا می‌کند.",
+                        "می‌شوند تا بتوانی با توصیف جست‌وجو کنی. هر بار ۲۰۰ مورد " +
+                        "ایندکس می‌شود و با دکمهٔ «ادامه» جلو می‌رود؛ اگر قطع شود، " +
+                        "از همان‌جا ادامه پیدا می‌کند.",
                     button = "ساخت ایندکس",
                     onClick = vm::startIndexing
                 )
             }
         } else {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                IndexCard(state, onStart = vm::startIndexing, onStop = vm::stopIndexing)
+                IndexCard(
+                state = state,
+                onStart = vm::startIndexing,
+                onStop = vm::stopIndexing,
+                onBatchSize = vm::setBatchSize,
+                onOpenIndex = onOpenIndex
+            )
             }
         }
 
@@ -283,7 +293,13 @@ private fun SetupCard(
 }
 
 @Composable
-private fun IndexCard(state: SearchUiState, onStart: () -> Unit, onStop: () -> Unit) {
+private fun IndexCard(
+    state: SearchUiState,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    onBatchSize: (Int) -> Unit,
+    onOpenIndex: () -> Unit
+) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp)) {
             if (state.indexing && state.index.state == IndexState.LOADING) {
@@ -344,8 +360,38 @@ private fun IndexCard(state: SearchUiState, onStart: () -> Unit, onStop: () -> U
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.size(8.dp))
+                Text(
+                    "تعداد در این نوبت",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.size(4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(50, 200, 500, 0).forEach { size ->
+                        FilterChip(
+                            selected = state.batchSize == size,
+                            onClick = { onBatchSize(size) },
+                            label = {
+                                Text(
+                                    if (size == 0) "همه" else size.toPersianDigits(),
+                                    fontSize = 11.sp
+                                )
+                            }
+                        )
+                    }
+                }
+                Spacer(Modifier.size(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onStart) { Text("به‌روزرسانی ایندکس") }
+                    OutlinedButton(onClick = onStart) {
+                        Text(
+                            if (state.index.remaining > 0) {
+                                "ادامه (${state.index.remaining.toPersianDigits()} مانده)"
+                            } else {
+                                "به‌روزرسانی ایندکس"
+                            }
+                        )
+                    }
+                    OutlinedButton(onClick = onOpenIndex) { Text("دیدن ایندکس") }
                 }
             }
         }

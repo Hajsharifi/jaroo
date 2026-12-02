@@ -41,6 +41,7 @@ data class SearchUiState(
     val results: List<RankedResult> = emptyList(),
     val searching: Boolean = false,
     val busy: Boolean = false,
+    val batchSize: Int = 200,
     val message: String? = null
 ) {
     val indexing: Boolean
@@ -106,6 +107,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
 
+        val limit = if (_state.value.batchSize <= 0) Int.MAX_VALUE else _state.value.batchSize
         indexJob = viewModelScope.launch {
             var cancelled = false
             try {
@@ -142,6 +144,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
                 val summary = indexer.run(
                     modelId = info.id,
                     dimension = EMBEDDING_DIM,
+                    limit = limit,
                     onProgress = { progress ->
                         _state.update { it.copy(index = progress) }
                     }
@@ -156,6 +159,8 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
                         message = when {
                             summary.cancelled -> "ایندکس متوقف شد؛ هر وقت خواستی ادامه بده."
                             summary.lastError != null && summary.added == 0 -> summary.lastError
+                            summary.remaining > 0 ->
+                                "${summary.added} مورد ایندکس شد؛ ${summary.remaining} مورد دیگر مانده."
                             else -> "ایندکس آماده است."
                         }
                     )
@@ -183,6 +188,10 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
     }
+    fun setBatchSize(size: Int) {
+        _state.update { it.copy(batchSize = size) }
+    }
+
     fun stopIndexing() {
         indexJob?.cancel()
         _state.update { it.copy(index = it.index.copy(state = IndexState.PAUSED)) }
