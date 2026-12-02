@@ -30,6 +30,9 @@ interface DuplicateGroupDao {
     @Query("SELECT SUM(totalSizeBytes) FROM duplicate_groups WHERE scanSessionId = :sessionId")
     suspend fun sumSizeBySession(sessionId: Long): Long?
 
+    @Query("DELETE FROM duplicate_groups WHERE scanSessionId < :cutoffId")
+    suspend fun deleteOlderThan(cutoffId: Long)
+
     @Query("DELETE FROM duplicate_groups WHERE scanSessionId = :sessionId")
     suspend fun deleteBySession(sessionId: Long)
 }

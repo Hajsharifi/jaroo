@@ -32,7 +32,11 @@ data class ModelRow(
 
 data class ModelsUiState(
     val rows: List<ModelRow> = emptyList(),
-    val message: String? = null
+    val message: String? = null,
+    /** Id of the model currently being tested, so its card can show progress. */
+    val testingId: String? = null,
+    /** Result of the last test, shown in a dialog the user cannot miss. */
+    val testResult: String? = null
 )
 
 class ModelsViewModel(application: Application) : AndroidViewModel(application) {
@@ -148,6 +152,10 @@ class ModelsViewModel(application: Application) : AndroidViewModel(application) 
         _state.value = _state.value.copy(message = null)
     }
 
+    fun dismissTestResult() {
+        _state.value = _state.value.copy(testResult = null)
+    }
+
     /**
      * Loads the model in a throwaway engine and asks one short question. This is
      * the on-device diagnostic: if loading or generation fails, the exact reason
@@ -160,6 +168,7 @@ class ModelsViewModel(application: Application) : AndroidViewModel(application) 
         }
         val key = "test:${info.id}"
         if (jobs[key]?.isActive == true) return
+        _state.value = _state.value.copy(testingId = info.id)
         jobs[key] = viewModelScope.launch {
             _state.value = _state.value.copy(message = "در حال آزمایش «${info.displayName}»…")
             val engine = ir.jaroo.ai.EngineProvider.engine
@@ -195,6 +204,10 @@ class ModelsViewModel(application: Application) : AndroidViewModel(application) 
                 _state.value = _state.value.copy(message = "آزمایش ناموفق — ${t.message}")
             } finally {
                 // Keep the engine resident: it is shared with the chat screen.
+                _state.value = _state.value.copy(
+                    testingId = null,
+                    testResult = _state.value.message
+                )
             }
         }
     }
@@ -206,6 +219,7 @@ class ModelsViewModel(application: Application) : AndroidViewModel(application) 
     private fun testEmbedding(info: ModelInfo) {
         val key = "test:${info.id}"
         if (jobs[key]?.isActive == true) return
+        _state.value = _state.value.copy(testingId = info.id)
         jobs[key] = viewModelScope.launch {
             _state.value = _state.value.copy(message = "در حال آزمایش «${info.displayName}»…")
             val engine = ir.jaroo.ai.EmbeddingProvider.engine
@@ -243,6 +257,11 @@ class ModelsViewModel(application: Application) : AndroidViewModel(application) 
                 )
             } catch (t: Throwable) {
                 _state.value = _state.value.copy(message = "آزمایش ناموفق — ${t.message}")
+            } finally {
+                _state.value = _state.value.copy(
+                    testingId = null,
+                    testResult = _state.value.message
+                )
             }
         }
     }

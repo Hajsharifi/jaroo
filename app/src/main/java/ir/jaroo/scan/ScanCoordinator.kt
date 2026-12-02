@@ -271,9 +271,15 @@ class ScanCoordinator(
     }
 
     /**
-     * Second pass: hash the collected files, reusing stored hashes for unchanged
-     * files. A file that cannot be read is kept but carries no hashes, so it is
-     * excluded from duplicate detection instead of aborting the scan.
+     * Second pass: fingerprint the collected files.
+     *
+     * Two cheap observations keep this fast on a real gallery:
+     * - exact duplicates must have the same byte size, so files with a unique
+     *   size are never opened at all (this used to read every video to the end);
+     * - the full SHA-256 is only needed when the first 64 KB already collide.
+     *
+     * Unchanged files reuse their stored hashes, and an image whose perceptual
+     * hash is missing gets it computed once (a backfill).
      */
     private suspend fun hashCollected(
         collected: List<EnrichedFile>,
@@ -284,51 +290,117 @@ class ScanCoordinator(
         onError: () -> Unit,
         onProgress: (ScanProgress) -> Unit
     ): List<EnrichedFile> {
-        val bytesTotal = collected.sumOf { it.raw.sizeBytes }
-        var bytesDone = 0L
+        if (collected.isEmpty()) return collected
 
-        return collected.mapIndexed { index, item ->
+        val sharedSizes = collected
+            .groupBy { it.raw.sizeBytes }
+            .filterValues { it.size > 1 }
+            .keys
+
+        // Phase one can never need more than one report per file; using that as
+        // the denominator keeps the bar monotonic when phase two turns out small.
+        val upperBound = collected.size * 2
+        var done = 0
+
+        fun report(path: String) {
+            onProgress(
+                ScanProgressCalculator.at(
+                    phase = ScanPhase.HASHING,
+                    fraction = done.toFloat() / upperBound.coerceAtLeast(1),
+                    filesSeen = filesSeen,
+                    totalFiles = totalFiles,
+                    bytesScanned = bytesScanned,
+                    currentPath = path
+                )
+            )
+        }
+
+        val partials = ArrayList<EnrichedFile>(collected.size)
+        for (item in collected) {
             if (isCancelled()) throw HashCancelledException()
             val stored = existing[item.raw.path]
-            val reused = item.unchanged && stored?.hashFull != null && stored.hashPrefix != null
             val isImage = item.meta?.mimeType?.startsWith("image/") == true
-            val result = if (reused) {
-                item.copy(
-                    hashFull = stored?.hashFull,
-                    hashPrefix = stored?.hashPrefix,
-                    perceptualHash = if (isImage) stored?.perceptualHash else null
-                )
-            } else {
-                try {
-                    val file = File(item.raw.path)
-                    item.copy(
-                        hashPrefix = hasher.partialHash(file, isCancelled),
-                        hashFull = hasher.fullHash(file, isCancelled),
-                        perceptualHash = if (isImage) imageHashes.perceptualHash(item.raw.path) else null
-                    )
-                } catch (e: HashCancelledException) {
-                    throw e
-                } catch (t: Throwable) {
-                    if (t is CancellationException) throw t
-                    onError()
-                    item
+
+            var hashed = item
+            if (item.raw.sizeBytes in sharedSizes) {
+                val reusable = item.unchanged && stored?.hashFull != null && stored.hashPrefix != null
+                hashed = if (reusable) {
+                    item.copy(hashFull = stored?.hashFull, hashPrefix = stored?.hashPrefix)
+                } else {
+                    try {
+                        item.copy(hashPrefix = hasher.partialHash(File(item.raw.path), isCancelled))
+                    } catch (e: HashCancelledException) {
+                        throw e
+                    } catch (t: Throwable) {
+                        if (t is CancellationException) throw t
+                        onError()
+                        item
+                    }
                 }
             }
 
-            bytesDone += item.raw.sizeBytes
-            if (shouldReport(index + 1)) {
-                onProgress(
-                    ScanProgressCalculator.at(
-                        phase = ScanPhase.HASHING,
-                        fraction = if (bytesTotal > 0) bytesDone.toFloat() / bytesTotal else 0f,
-                        filesSeen = filesSeen,
-                        totalFiles = totalFiles,
-                        bytesScanned = bytesScanned,
-                        currentPath = item.raw.path
-                    )
-                )
+            hashed = withPerceptualHash(hashed, stored, isImage, onError)
+            partials += hashed
+            done++
+            if (shouldReport(done)) report(hashed.raw.path)
+        }
+
+        val fullNeeded = partials
+            .filter { it.hashPrefix != null && it.hashFull == null }
+            .groupBy { it.raw.sizeBytes to it.hashPrefix }
+            .filterValues { it.size > 1 }
+            .values
+            .flatten()
+
+        val totalWork = collected.size + fullNeeded.size
+        var exact = collected.size
+        val fullHashes = HashMap<String, String>(fullNeeded.size)
+        for (item in fullNeeded) {
+            if (isCancelled()) throw HashCancelledException()
+            try {
+                fullHashes[item.raw.path] = hasher.fullHash(File(item.raw.path), isCancelled)
+            } catch (e: HashCancelledException) {
+                throw e
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                onError()
             }
-            result
+            exact++
+            onProgress(
+                ScanProgressCalculator.at(
+                    phase = ScanPhase.HASHING,
+                    fraction = exact.toFloat() / totalWork.coerceAtLeast(1),
+                    filesSeen = filesSeen,
+                    totalFiles = totalFiles,
+                    bytesScanned = bytesScanned,
+                    currentPath = item.raw.path
+                )
+            )
+        }
+
+        return partials.map { item ->
+            val full = fullHashes[item.raw.path]
+            if (full == null) item else item.copy(hashFull = full)
+        }
+    }
+
+    /** Images get a dHash for near-duplicate detection; other files never do. */
+    private fun withPerceptualHash(
+        item: EnrichedFile,
+        stored: ScannedFile?,
+        isImage: Boolean,
+        onError: () -> Unit
+    ): EnrichedFile {
+        if (!isImage) return item.copy(perceptualHash = null)
+        if (item.unchanged && stored?.perceptualHash != null) {
+            return item.copy(perceptualHash = stored.perceptualHash)
+        }
+        return try {
+            item.copy(perceptualHash = imageHashes.perceptualHash(item.raw.path))
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            onError()
+            item
         }
     }
 

@@ -3,6 +3,7 @@ package ir.jaroo.data.repo
 import ir.jaroo.data.db.JarooDatabase
 import ir.jaroo.data.db.entity.ScanSession
 import ir.jaroo.data.db.entity.DuplicateGroup
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 
 class ScanRepository constructor(
@@ -36,6 +37,20 @@ class ScanRepository constructor(
     suspend fun deleteSession(id: Long) = sessionDao.delete(id)
 
     suspend fun deleteOldSessions(cutoff: Long) = sessionDao.deleteOlderThan(cutoff)
+
+    /**
+     * Drops whole scan sessions older than [cutoffId]. Every screen reads the
+     * latest session, so keeping the previous one is enough for a resume view,
+     * and the scanned_files table no longer grows with every rescan.
+     */
+    suspend fun pruneSessionsBefore(cutoffId: Long) {
+        if (cutoffId <= 0) return
+        database.withTransaction {
+            database.fileDao().deleteOldSessions(cutoffId)
+            duplicateGroupDao.deleteOlderThan(cutoffId)
+            sessionDao.deleteBefore(cutoffId)
+        }
+    }
 
     // Duplicate groups
     suspend fun insertDuplicateGroups(groups: List<DuplicateGroup>) = duplicateGroupDao.insertAll(groups)

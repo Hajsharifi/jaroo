@@ -44,7 +44,7 @@ data class SearchUiState(
     val message: String? = null
 ) {
     val indexing: Boolean
-        get() = index.state == IndexState.RUNNING
+        get() = index.state == IndexState.RUNNING || index.state == IndexState.LOADING
 
     val indexReady: Boolean
         get() = indexedCount > 0
@@ -110,7 +110,11 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
             var cancelled = false
             try {
                 _state.update {
-                    it.copy(busy = true, message = null, index = IndexProgress(state = IndexState.RUNNING))
+                    it.copy(
+                        busy = true,
+                        message = null,
+                        index = IndexProgress(state = IndexState.LOADING)
+                    )
                 }
 
                 // The chat model has to go: both together do not fit in memory.
@@ -132,6 +136,8 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
                         it.copy(message = "برای آزادسازی حافظه، مدل چت بسته شد؛ با برگشت به چت دوباره بار می‌شود.")
                     }
                 }
+
+                _state.update { it.copy(index = IndexProgress(state = IndexState.RUNNING)) }
 
                 val summary = indexer.run(
                     modelId = info.id,

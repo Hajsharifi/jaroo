@@ -44,6 +44,9 @@ class ModelStore(
     }
 
     suspend fun activate(info: ModelInfo) {
+        // The assistant and the search index have separate models on purpose;
+        // an embedding model can never become the chat model.
+        if (info.isEmbedding) return
         settings.setActiveModelId(info.id)
     }
 

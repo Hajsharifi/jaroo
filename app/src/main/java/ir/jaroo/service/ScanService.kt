@@ -133,6 +133,12 @@ class ScanService : Service() {
                     onProgress = { snapshot -> publish(snapshot, progressStore) }
                 )
 
+                if (result.completed) {
+                    // Keep the current and the previous session; older ones only
+                    // duplicate rows and make every query slower.
+                    runCatching { scanRepo.pruneSessionsBefore(sessionId - 1) }
+                }
+
                 if (cancelled.get() || pausedForBattery.get()) {
                     publish(stoppedSnapshot(result), progressStore, force = true)
                 }

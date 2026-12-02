@@ -44,4 +44,7 @@ interface ScanSessionDao {
 
     @Query("DELETE FROM scan_sessions WHERE startedAt < :cutoff")
     suspend fun deleteOlderThan(cutoff: Long)
+
+    @Query("DELETE FROM scan_sessions WHERE id < :cutoffId")
+    suspend fun deleteBefore(cutoffId: Long)
 }

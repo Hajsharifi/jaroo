@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -44,8 +45,16 @@ fun ModelsScreen() {
     val context = LocalContext.current
 
     LaunchedEffect(Unit) { vm.refresh() }
+    val listState = rememberLazyListState()
+
+    // A test finishes with a message at the top of the list. Pull the list there
+    // so the button never looks like it did nothing.
+    LaunchedEffect(state.message) {
+        if (state.message != null) listState.animateScrollToItem(0)
+    }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -85,9 +94,24 @@ fun ModelsScreen() {
             }
         }
 
+        item {
+            Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Text("مدل دستیار (چت و پرسش از عکس)", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.size(4.dp))
+                Text(
+                    "هر کدام از این‌ها را فعال کنی، دستیار با همان جواب می‌دهد. این انتخاب " +
+                        "هیچ ربطی به مدل جست‌وجو ندارد؛ جست‌وجو مدل خودش را دارد.",
+                    fontSize = 12.sp,
+                    lineHeight = 19.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
         items(state.rows.filter { !it.info.isEmbedding }, key = { it.info.id }) { row ->
             ModelCard(
                 row = row,
+                testing = state.testingId == row.info.id,
                 onDownload = { vm.download(row.info) },
                 onCancel = { vm.cancelDownload(row.info) },
                 onActivate = { vm.activate(row.info) },
@@ -108,9 +132,9 @@ fun ModelsScreen() {
                 Text("مدل جست‌وجوی معنایی", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.size(4.dp))
                 Text(
-                    "این مدل جدا از مدل چت است و فقط وقتی استفاده می‌شود که خودت " +
-                        "ایندکس بسازی یا جست‌وجو کنی. متن، عکس و صدا را در یک فضا " +
-                        "قرار می‌دهد؛ برای همین با یک جمله می‌شود هر سه را پیدا کرد.",
+                    "این مدل همیشه و فقط برای جست‌وجوست و با انتخاب مدل دستیار عوض " +
+                        "نمی‌شود. فقط وقتی استفاده می‌شود که خودت ایندکس بسازی یا " +
+                        "جست‌وجو کنی. متن، عکس و صدا را در یک فضا قرار می‌دهد.",
                     fontSize = 12.sp,
                     lineHeight = 19.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -121,6 +145,7 @@ fun ModelsScreen() {
         items(state.rows.filter { it.info.isEmbedding }, key = { it.info.id }) { row ->
             ModelCard(
                 row = row,
+                testing = state.testingId == row.info.id,
                 onDownload = { vm.download(row.info) },
                 onCancel = { vm.cancelDownload(row.info) },
                 onActivate = { vm.activate(row.info) },
@@ -158,6 +183,7 @@ fun ModelsScreen() {
 @Composable
 private fun ModelCard(
     row: ModelRow,
+    testing: Boolean,
     onDownload: () -> Unit,
     onCancel: () -> Unit,
     onActivate: () -> Unit,
@@ -248,7 +274,9 @@ private fun ModelCard(
                         if (!row.active && !info.isEmbedding) {
                             Button(onClick = onActivate) { Text("فعال‌سازی") }
                         }
-                        OutlinedButton(onClick = onTest) { Text("آزمایش") }
+                        OutlinedButton(onClick = onTest, enabled = !testing) {
+                            Text(if (testing) "در حال آزمایش…" else "آزمایش")
+                        }
                         OutlinedButton(onClick = onDelete) { Text("حذف") }
                     }
                 }

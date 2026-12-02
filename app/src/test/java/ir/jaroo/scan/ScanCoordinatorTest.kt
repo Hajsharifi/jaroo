@@ -124,8 +124,9 @@ class ScanCoordinatorTest {
 
     @Test
     fun resumeReusesHashesForUnchangedFiles() = runBlocking {
+        // Identical content, so the first pass really computes both hashes.
         write("DCIM/a.jpg", seed = 3)
-        write("DCIM/b.jpg", seed = 4)
+        write("DCIM/b.jpg", seed = 3)
 
         val hasher = CountingHasher()
         coordinator(hasher = hasher).scan(sessionId)
@@ -273,6 +274,31 @@ class ScanCoordinatorTest {
             "a trashed screenshot must leave its category",
             fileRepo.filesByTag("OLD_SCREENSHOT", sessionId).isEmpty()
         )
+    }
+
+    @Test
+    fun filesWithUniqueSizesAreNeverReadForHashes() = runBlocking {
+        write("DCIM/a.jpg", size = 401 * 1024, seed = 1)
+        write("DCIM/b.jpg", size = 402 * 1024, seed = 2)
+        val hasher = CountingHasher()
+
+        coordinator(hasher = hasher).scan(sessionId)
+
+        assertEquals("unique sizes cannot be exact duplicates", 0, hasher.partialCalls)
+        assertEquals(0, hasher.fullCalls)
+        assertEquals(2, fileRepo.getAllFilesBySession(sessionId).size)
+    }
+
+    @Test
+    fun sameSizeFilesWithDifferentPrefixesSkipTheFullHash() = runBlocking {
+        write("DCIM/a.jpg", seed = 1)
+        write("DCIM/b.jpg", seed = 2)
+        val hasher = CountingHasher()
+
+        coordinator(hasher = hasher).scan(sessionId)
+
+        assertEquals(2, hasher.partialCalls)
+        assertEquals("different first 64 KB cannot be identical", 0, hasher.fullCalls)
     }
 
     @Test

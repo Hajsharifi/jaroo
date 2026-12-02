@@ -81,6 +81,7 @@ class LiteRtEmbeddingEngine(
 
         val attempts = listOf(
             "CPU" to Backend.CPU(threadCount = threadCount),
+            "CPU-2" to Backend.CPU(threadCount = 2),
             "CPU-default" to Backend.CPU()
         )
         val failures = mutableListOf<String>()

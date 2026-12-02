@@ -68,4 +68,13 @@ class ModelStoreTest {
         assertNull(store.activeModel())
         assertFalse(store.isInstalled(ModelCatalog.qwen3))
     }
+
+    @Test
+    fun theEmbeddingModelCanNeverBecomeTheAssistantModel() = runBlocking {
+        val store = ModelStore(tmp.root, settings)
+
+        store.activate(ModelCatalog.defaultEmbedding)
+
+        assertNull(store.activeModel())
+    }
 }

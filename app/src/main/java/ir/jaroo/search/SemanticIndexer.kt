@@ -10,7 +10,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
 
-enum class IndexState { IDLE, RUNNING, PAUSED, DONE, ERROR }
+enum class IndexState { IDLE, LOADING, RUNNING, PAUSED, DONE, ERROR }
 
 data class IndexProgress(
     val state: IndexState = IndexState.IDLE,

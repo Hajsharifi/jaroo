@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import ir.jaroo.search.IndexState
 import ir.jaroo.search.RankedResult
 import ir.jaroo.search.SearchKind
 import ir.jaroo.ui.components.MediaPreviewDialog
@@ -285,7 +286,24 @@ private fun SetupCard(
 private fun IndexCard(state: SearchUiState, onStart: () -> Unit, onStop: () -> Unit) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp)) {
-            if (state.indexing) {
+            if (state.indexing && state.index.state == IndexState.LOADING) {
+                Text(
+                    "در حال بارگذاری مدل جست‌وجو…",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(Modifier.size(8.dp))
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.size(6.dp))
+                Text(
+                    "بار اول مدل را در حافظه می‌آورد؛ ممکن است تا نیم دقیقه طول بکشد. " +
+                        "اگر خطایی رخ دهد، همین‌جا نوشته می‌شود.",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.size(8.dp))
+                OutlinedButton(onClick = onStop) { Text("لغو") }
+            } else if (state.indexing) {
                 val percent = (state.index.fraction * 100).toInt()
                 Text(
                     "در حال ساخت ایندکس — ${percent.toPersianDigits()}٪",
@@ -317,7 +335,7 @@ private fun IndexCard(state: SearchUiState, onStart: () -> Unit, onStop: () -> U
                 )
                 Spacer(Modifier.size(4.dp))
                 Text(
-                    if (state.index.state == ir.jaroo.search.IndexState.PAUSED) {
+                    if (state.index.state == IndexState.PAUSED) {
                         "ایندکس نیمه‌کاره است؛ با ادامه، فقط فایل‌های تازه ساخته می‌شوند."
                     } else {
                         "اگر فایل تازه‌ای اضافه شده، ایندکس را به‌روز کن."
