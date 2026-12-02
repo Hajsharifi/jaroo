@@ -18,6 +18,8 @@ data class IndexProgress(
     val done: Int = 0,
     val failed: Int = 0,
     val skipped: Int = 0,
+    /** Candidates not attempted in this run; zero when the run took everything. */
+    val remaining: Int = 0,
     val currentName: String? = null,
     val message: String? = null
 ) {
@@ -31,7 +33,9 @@ data class IndexSummary(
     val skipped: Int,
     val total: Int,
     val cancelled: Boolean,
-    val lastError: String?
+    val lastError: String?,
+    /** Candidates still waiting after this run. */
+    val remaining: Int = 0
 )
 
 /**
@@ -50,14 +54,16 @@ class SemanticIndexer(
     suspend fun run(
         modelId: String,
         dimension: Int,
+        limit: Int = Int.MAX_VALUE,
         onProgress: suspend (IndexProgress) -> Unit = {}
     ): IndexSummary = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        runOnIo(modelId, dimension, onProgress)
+        runOnIo(modelId, dimension, limit, onProgress)
     }
 
     private suspend fun runOnIo(
         modelId: String,
         dimension: Int,
+        limit: Int,
         onProgress: suspend (IndexProgress) -> Unit
     ): IndexSummary {
         val session = scanRepository.getLatestSession()
@@ -70,7 +76,10 @@ class SemanticIndexer(
 
         val files = fileRepository.getAllFilesBySession(session.id)
         val indexedPaths = semanticDao.indexedPaths(modelId).toSet()
-        val candidates = IndexPlanner.candidates(files, indexedPaths)
+        val allCandidates = IndexPlanner.candidates(files, indexedPaths)
+        val effectiveLimit = if (limit <= 0) Int.MAX_VALUE else limit
+        val candidates = allCandidates.take(effectiveLimit)
+        val remaining = (allCandidates.size - candidates.size).coerceAtLeast(0)
         val alreadyDone = indexedPaths.size
 
         var done = 0
@@ -84,6 +93,7 @@ class SemanticIndexer(
                 state = IndexState.RUNNING,
                 total = candidates.size,
                 done = 0,
+                remaining = remaining,
                 message = if (candidates.isEmpty() && alreadyDone > 0) {
                     "همهٔ فایل‌ها از قبل ایندکس شده‌اند."
                 } else null
@@ -107,6 +117,7 @@ class SemanticIndexer(
                     done = done,
                     failed = failed,
                     skipped = skipped,
+                    remaining = remaining,
                     currentName = candidate.name
                 )
             )
@@ -165,7 +176,8 @@ class SemanticIndexer(
             skipped = skipped,
             total = candidates.size,
             cancelled = cancelled,
-            lastError = lastError
+            lastError = lastError,
+            remaining = remaining
         )
 
         onProgress(
@@ -175,6 +187,7 @@ class SemanticIndexer(
                 done = done,
                 failed = failed,
                 skipped = skipped,
+                remaining = remaining,
                 message = buildMessage(summary, alreadyDone)
             )
         )
