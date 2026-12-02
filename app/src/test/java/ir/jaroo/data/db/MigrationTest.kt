@@ -3,6 +3,7 @@ package ir.jaroo.data.db
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
+import ir.jaroo.data.db.entity.EmptyFolder
 import ir.jaroo.data.db.entity.ScannedFile
 import ir.jaroo.data.db.entity.SemanticMeta
 import ir.jaroo.data.db.entity.SemanticVector
@@ -58,7 +59,7 @@ class MigrationTest {
         assertEquals("/sdcard/Download/gone.zip", trash!!.originalPath)
         assertEquals(TrashState.TRASHED, trash.state)
 
-        assertEquals(3, userVersion(db))
+        assertEquals(4, userVersion(db))
     }
 
     @Test
@@ -76,7 +77,28 @@ class MigrationTest {
         assertEquals(TrashState.RESTORED, restored.state)
         assertTrue(restored.isRestored)
 
-        assertEquals(3, userVersion(db))
+        assertEquals(4, userVersion(db))
+    }
+
+    @Test
+    fun upgradeFromVersionThreeBackfillsKindAndAddsFolders() {
+        val name = "migration-kind.db"
+        createDatabase(name, version = 3)
+
+        val db = open(name)
+
+        val file = runBlocking { db.fileDao().getById(1) }!!
+        assertEquals("/sdcard/DCIM/keep.jpg", file.path)
+        assertEquals("PHOTO", file.kind)
+        assertEquals(4, userVersion(db))
+
+        val folderId = runBlocking {
+            db.emptyFolderDao().insert(
+                EmptyFolder(path = "/sdcard/DCIM/empty", name = "empty", scanSessionId = 7)
+            )
+        }
+        assertTrue(folderId > 0)
+        assertEquals(1, runBlocking { db.emptyFolderDao().countBySession(7) })
     }
 
     @Test
@@ -114,7 +136,7 @@ class MigrationTest {
         context.deleteDatabase(name)
 
         val db = open(name)
-        assertEquals(3, userVersion(db))
+        assertEquals(4, userVersion(db))
         assertEquals(0, db.semanticDao().count())
 
         val id = db.fileDao().insert(

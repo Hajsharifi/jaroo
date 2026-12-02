@@ -71,6 +71,50 @@ object JarooMigrations {
         }
     }
 
+    /**
+     * Version 4 adds a file kind and the empty-folder table.
+     *
+     * `kind` is nullable at the SQL level so the ALTER is safe on every row;
+     * the UPDATE immediately fills every existing row from its MIME type or
+     * extension, so no screen ever sees a half-classified database.
+     */
+    val MIGRATION_3_4 = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `scanned_files` ADD COLUMN `kind` TEXT")
+            db.execSQL(
+                """
+                UPDATE `scanned_files` SET `kind` = CASE
+                  WHEN `mimeType` LIKE 'image/%' THEN 'PHOTO'
+                  WHEN `mimeType` LIKE 'video/%' THEN 'VIDEO'
+                  WHEN `mimeType` LIKE 'audio/%' THEN 'AUDIO'
+                  WHEN `mimeType` = 'application/vnd.android.package-archive' THEN 'APK'
+                  WHEN `mimeType` = 'application/pdf' THEN 'DOCUMENT'
+                  WHEN `mimeType` IN ('application/zip','application/x-rar-compressed','application/x-7z-compressed','application/gzip','application/x-tar') THEN 'ARCHIVE'
+                  WHEN lower(`name`) LIKE '%.jpg' OR lower(`name`) LIKE '%.jpeg' OR lower(`name`) LIKE '%.png' OR lower(`name`) LIKE '%.webp' OR lower(`name`) LIKE '%.heic' OR lower(`name`) LIKE '%.heif' OR lower(`name`) LIKE '%.gif' OR lower(`name`) LIKE '%.bmp' OR lower(`name`) LIKE '%.tif' OR lower(`name`) LIKE '%.tiff' OR lower(`name`) LIKE '%.avif' OR lower(`name`) LIKE '%.dng' OR lower(`name`) LIKE '%.raw' THEN 'PHOTO'
+                  WHEN lower(`name`) LIKE '%.mp4' OR lower(`name`) LIKE '%.mkv' OR lower(`name`) LIKE '%.avi' OR lower(`name`) LIKE '%.mov' OR lower(`name`) LIKE '%.webm' OR lower(`name`) LIKE '%.3gp' OR lower(`name`) LIKE '%.m4v' OR lower(`name`) LIKE '%.ts' OR lower(`name`) LIKE '%.flv' OR lower(`name`) LIKE '%.wmv' THEN 'VIDEO'
+                  WHEN lower(`name`) LIKE '%.mp3' OR lower(`name`) LIKE '%.m4a' OR lower(`name`) LIKE '%.aac' OR lower(`name`) LIKE '%.wav' OR lower(`name`) LIKE '%.flac' OR lower(`name`) LIKE '%.ogg' OR lower(`name`) LIKE '%.opus' OR lower(`name`) LIKE '%.amr' OR lower(`name`) LIKE '%.wma' OR lower(`name`) LIKE '%.mid' OR lower(`name`) LIKE '%.midi' THEN 'AUDIO'
+                  WHEN lower(`name`) LIKE '%.pdf' OR lower(`name`) LIKE '%.doc' OR lower(`name`) LIKE '%.docx' OR lower(`name`) LIKE '%.xls' OR lower(`name`) LIKE '%.xlsx' OR lower(`name`) LIKE '%.ppt' OR lower(`name`) LIKE '%.pptx' OR lower(`name`) LIKE '%.txt' OR lower(`name`) LIKE '%.rtf' OR lower(`name`) LIKE '%.odt' OR lower(`name`) LIKE '%.ods' OR lower(`name`) LIKE '%.odp' OR lower(`name`) LIKE '%.csv' OR lower(`name`) LIKE '%.md' OR lower(`name`) LIKE '%.epub' OR lower(`name`) LIKE '%.html' OR lower(`name`) LIKE '%.htm' OR lower(`name`) LIKE '%.xml' OR lower(`name`) LIKE '%.json' THEN 'DOCUMENT'
+                  WHEN lower(`name`) LIKE '%.zip' OR lower(`name`) LIKE '%.rar' OR lower(`name`) LIKE '%.7z' OR lower(`name`) LIKE '%.tar' OR lower(`name`) LIKE '%.gz' OR lower(`name`) LIKE '%.tgz' OR lower(`name`) LIKE '%.bz2' OR lower(`name`) LIKE '%.xz' OR lower(`name`) LIKE '%.iso' OR lower(`name`) LIKE '%.jar' THEN 'ARCHIVE'
+                  WHEN lower(`name`) LIKE '%.apk' OR lower(`name`) LIKE '%.apks' OR lower(`name`) LIKE '%.xapk' THEN 'APK'
+                  ELSE 'OTHER'
+                END
+                """.trimIndent()
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `empty_folders` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`path` TEXT NOT NULL, " +
+                    "`name` TEXT NOT NULL, " +
+                    "`scanSessionId` INTEGER NOT NULL, " +
+                    "`discoveredAt` INTEGER NOT NULL)"
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_empty_folders_scanSessionId_path` " +
+                    "ON `empty_folders` (`scanSessionId`, `path`)"
+            )
+        }
+    }
+
     /** Every migration the app knows, in order. */
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
 }

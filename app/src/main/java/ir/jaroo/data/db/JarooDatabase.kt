@@ -7,6 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import ir.jaroo.data.db.dao.ChatDao
 import ir.jaroo.data.db.dao.DuplicateGroupDao
+import ir.jaroo.data.db.dao.EmptyFolderDao
 import ir.jaroo.data.db.dao.ExplanationDao
 import ir.jaroo.data.db.dao.FileDao
 import ir.jaroo.data.db.dao.ScanSessionDao
@@ -15,6 +16,7 @@ import ir.jaroo.data.db.dao.TagDao
 import ir.jaroo.data.db.dao.TrashDao
 import ir.jaroo.data.db.entity.ChatMessage
 import ir.jaroo.data.db.entity.DuplicateGroup
+import ir.jaroo.data.db.entity.EmptyFolder
 import ir.jaroo.data.db.entity.Explanation
 import ir.jaroo.data.db.entity.FileTag
 import ir.jaroo.data.db.entity.FileTagCrossRef
@@ -30,6 +32,7 @@ import ir.jaroo.data.db.entity.TrashEntry
         FileTag::class,
         FileTagCrossRef::class,
         DuplicateGroup::class,
+        EmptyFolder::class,
         ScanSession::class,
         TrashEntry::class,
         ChatMessage::class,
@@ -37,7 +40,7 @@ import ir.jaroo.data.db.entity.TrashEntry
         SemanticVector::class,
         SemanticMeta::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -45,6 +48,7 @@ abstract class JarooDatabase : RoomDatabase() {
     abstract fun fileDao(): FileDao
     abstract fun tagDao(): TagDao
     abstract fun duplicateGroupDao(): DuplicateGroupDao
+    abstract fun emptyFolderDao(): EmptyFolderDao
     abstract fun scanSessionDao(): ScanSessionDao
     abstract fun trashDao(): TrashDao
     abstract fun chatDao(): ChatDao

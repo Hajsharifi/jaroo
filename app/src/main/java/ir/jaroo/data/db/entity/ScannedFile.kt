@@ -13,6 +13,8 @@ data class ScannedFile(
     val sizeBytes: Long,
     val lastModifiedEpochMs: Long,
     val mimeType: String?,
+    /** [FileKind] name; null only for rows written before database version 4. */
+    val kind: String? = null,
     val width: Int?,
     val height: Int?,
     val durationMs: Long?,
