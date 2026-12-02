@@ -33,13 +33,17 @@ object IndexPlanner {
 
     fun candidates(
         files: List<ScannedFile>,
-        alreadyIndexed: Set<String>,
+        alreadyIndexed: Map<String, Pair<Long, Long>>,
         dedupeByPerceptualHash: Boolean = true
     ): List<IndexCandidate> {
         val usable = files.filter { file ->
+            val indexed = alreadyIndexed[file.path]
+            val unchanged = indexed != null &&
+                indexed.first == file.lastModifiedEpochMs &&
+                indexed.second == file.sizeBytes
             !file.isDeleted &&
                 file.sizeBytes >= MIN_BYTES &&
-                file.path !in alreadyIndexed &&
+                !unchanged &&
                 kindOf(file.mimeType) != null
         }
 
@@ -52,7 +56,9 @@ object IndexPlanner {
             val keep = ArrayList<ScannedFile>(usable.size)
             for (file in usable) {
                 val hash = file.perceptualHash
-                if (hash == null) {
+                // A zero hash means a flat/dark image; many of them share it and
+                // must not be collapsed into one indexed item.
+                if (hash == null || hash == 0L) {
                     keep += file
                     continue
                 }

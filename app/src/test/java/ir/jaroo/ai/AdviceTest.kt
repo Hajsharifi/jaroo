@@ -57,6 +57,16 @@ class AdviceTest {
     }
 
     @Test
+    fun dateIsNotABlurryQuestion() {
+        assertEquals(RoutedQuestion.Fallback, ChatRouter.route("تاریخ امروز چیه؟"))
+    }
+
+    @Test
+    fun starIsNotABlurryQuestion() {
+        assertEquals(RoutedQuestion.Fallback, ChatRouter.route("ستاره‌ها را ببین"))
+    }
+
+    @Test
     fun routesSafeQuestion() {
         assertEquals(
             RoutedQuestion.SafeToDelete,

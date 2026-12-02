@@ -28,6 +28,9 @@ interface SemanticDao {
     @Query("SELECT path FROM semantic_vectors WHERE modelId = :modelId")
     suspend fun indexedPaths(modelId: String): List<String>
 
+    @Query("SELECT path, modifiedEpochMs, sizeBytes FROM semantic_vectors WHERE modelId = :modelId")
+    suspend fun indexedItems(modelId: String): List<IndexedItem>
+
     @Query("SELECT * FROM semantic_meta WHERE id = 1")
     suspend fun meta(): SemanticMeta?
 
@@ -71,5 +74,11 @@ interface SemanticDao {
     data class KindCount(
         val kind: String,
         val count: Int
+    )
+
+    data class IndexedItem(
+        val path: String,
+        val modifiedEpochMs: Long,
+        val sizeBytes: Long
     )
 }

@@ -121,6 +121,15 @@ class ModelManager(
             return
         }
 
+        if (response.code == 416) {
+            // The server says our Range starts past the end; the partial file is
+            // unusable. Drop it so the next tap starts cleanly.
+            response.close()
+            temp.delete()
+            emit(DownloadState.Failed("فایل ناقص بود؛ از ابتدا دوباره تلاش کن."))
+            return
+        }
+
         if (!response.isSuccessful) {
             val code = response.code
             response.close()

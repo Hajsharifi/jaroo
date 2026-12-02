@@ -6,6 +6,7 @@ import ir.jaroo.data.db.entity.SemanticMeta
 import ir.jaroo.data.db.entity.SemanticVector
 import ir.jaroo.data.repo.FileRepository
 import ir.jaroo.data.repo.ScanRepository
+import ir.jaroo.util.ImageUtil
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
@@ -75,12 +76,13 @@ class SemanticIndexer(
         }
 
         val files = fileRepository.getAllFilesBySession(session.id)
-        val indexedPaths = semanticDao.indexedPaths(modelId).toSet()
-        val allCandidates = IndexPlanner.candidates(files, indexedPaths)
+        val indexed = semanticDao.indexedItems(modelId)
+            .associate { it.path to (it.modifiedEpochMs to it.sizeBytes) }
+        val allCandidates = IndexPlanner.candidates(files, indexed)
         val effectiveLimit = if (limit <= 0) Int.MAX_VALUE else limit
         val candidates = allCandidates.take(effectiveLimit)
         val remaining = (allCandidates.size - candidates.size).coerceAtLeast(0)
-        val alreadyDone = indexedPaths.size
+        val alreadyDone = indexed.size
 
         var done = 0
         var failed = 0
@@ -197,8 +199,7 @@ class SemanticIndexer(
     private suspend fun embed(candidate: IndexCandidate): FloatArray? {
         return when (candidate.kind) {
             IndexPlanner.KIND_PHOTO -> {
-                if (candidate.sizeBytes > MAX_BYTES) return null
-                val bytes = File(candidate.path).readBytes()
+                val bytes = ImageUtil.downscaleFile(candidate.path) ?: return null
                 embedder.embedImage(bytes)
             }
 
@@ -225,10 +226,5 @@ class SemanticIndexer(
             "${summary.added} مورد ایندکس شد، ${summary.failed} مورد خوانده نشد."
         else -> "${summary.added} مورد به ایندکس اضافه شد. " +
             "در کل ${alreadyDone + summary.added} مورد آمادهٔ جست‌وجو است."
-    }
-
-    private companion object {
-        /** Refuse absurdly large originals instead of risking an OOM. */
-        const val MAX_BYTES = 40L * 1024 * 1024
     }
 }

@@ -7,6 +7,7 @@ import ir.jaroo.data.db.entity.ScanSession
 import ir.jaroo.data.repo.EmptyFolderRepository
 import ir.jaroo.data.repo.FileRepository
 import ir.jaroo.data.repo.ScanRepository
+import ir.jaroo.scan.detect.BlurScoreProvider
 import ir.jaroo.scan.detect.DefaultFileHasherWrapper
 import ir.jaroo.scan.detect.FileHasherWrapper
 import ir.jaroo.scan.detect.TagConfig
@@ -42,10 +43,22 @@ class ScanCoordinatorTest {
 
     private class FakeApkInspector(
         private val installed: Set<String>,
-        private val names: Map<String, String>
+        private val names: Map<String, String>,
+        private val installedVersions: Map<String, Long> = emptyMap(),
+        private val apkVersions: Map<String, Long> = emptyMap()
     ) : ApkInspector {
         override fun installedPackages() = installed
         override fun packageName(apkPath: String) = names[apkPath]
+        override fun installedVersionCode(packageName: String) = installedVersions[packageName]
+        override fun apkVersionCode(apkPath: String) = apkVersions[apkPath]
+    }
+
+    private class FakeBlurScorer(private val value: Double? = 10.0) : BlurScoreProvider {
+        var calls = 0
+        override fun score(path: String): Double? {
+            calls++
+            return value
+        }
     }
 
     private class CountingHasher : FileHasherWrapper {
@@ -96,6 +109,7 @@ class ScanCoordinatorTest {
         metadataReader: MediaMetadataReader = FakeMetadataReader(),
         emptyFolders: EmptyFolderRepository? = null,
         apkInspector: ApkInspector? = null,
+        blurScorer: BlurScoreProvider = FakeBlurScorer(),
         cancelled: () -> Boolean = { false },
         clock: () -> Long = System::currentTimeMillis
     ) = ScanCoordinator(
@@ -109,6 +123,7 @@ class ScanCoordinatorTest {
         imageHashes = imageHashes,
         emptyFolderRepository = emptyFolders,
         apkInspector = apkInspector,
+        blurScorer = blurScorer,
         clock = clock,
         isCancelled = cancelled,
         progressEvery = 1
@@ -126,6 +141,11 @@ class ScanCoordinatorTest {
             names = mapOf(
                 installed.absolutePath to "com.example.app",
                 other.absolutePath to "com.example.other"
+            ),
+            installedVersions = mapOf("com.example.app" to 1L),
+            apkVersions = mapOf(
+                installed.absolutePath to 1L,
+                other.absolutePath to 1L
             )
         )
 
@@ -133,6 +153,43 @@ class ScanCoordinatorTest {
 
         val tagged = fileRepo.filesByTag("INSTALLED_APK", sessionId).map { it.path }
         assertEquals(listOf(installed.absolutePath), tagged)
+    }
+
+    @Test
+    fun cameraPhotosGetABlurScoreAndTag() = runBlocking {
+        write("DCIM/a.jpg", seed = 1)
+        val scorer = FakeBlurScorer(10.0)
+
+        coordinator(blurScorer = scorer).scan(sessionId)
+
+        val file = fileRepo.getAllFilesBySession(sessionId).single()
+        assertEquals(10.0, file.blurScore!!, 0.001)
+        assertEquals(1, fileRepo.filesByTag("BLURRY", sessionId).size)
+    }
+
+    @Test
+    fun screenshotsAreNotScoredForBlur() = runBlocking {
+        write("Pictures/Screenshots/shot.png", seed = 1)
+        val scorer = FakeBlurScorer(10.0)
+
+        coordinator(blurScorer = scorer).scan(sessionId)
+
+        assertEquals(0, scorer.calls)
+    }
+
+    @Test
+    fun doesNotTagAnApkNewerThanTheInstalledApp() = runBlocking {
+        val apk = write("Download/newer.apk", size = 2048)
+        val inspector = FakeApkInspector(
+            installed = setOf("com.example.app"),
+            names = mapOf(apk.absolutePath to "com.example.app"),
+            installedVersions = mapOf("com.example.app" to 1L),
+            apkVersions = mapOf(apk.absolutePath to 2L)
+        )
+
+        coordinator(apkInspector = inspector).scan(sessionId)
+
+        assertTrue(fileRepo.filesByTag("INSTALLED_APK", sessionId).isEmpty())
     }
 
     @Test

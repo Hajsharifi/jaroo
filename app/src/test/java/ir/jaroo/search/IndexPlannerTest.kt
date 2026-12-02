@@ -47,7 +47,7 @@ class IndexPlannerTest {
             file("/c.jpg", "image/jpeg", 10),
             file("/d.jpg", "image/jpeg", 100_000, deleted = true)
         )
-        val candidates = IndexPlanner.candidates(files, emptySet())
+        val candidates = IndexPlanner.candidates(files, emptyMap())
         assertEquals(1, candidates.size)
         assertEquals("/a.jpg", candidates[0].path)
     }
@@ -55,8 +55,27 @@ class IndexPlannerTest {
     @Test
     fun alreadyIndexedFilesAreSkipped() {
         val files = listOf(file("/a.jpg", "image/jpeg"), file("/b.jpg", "image/jpeg"))
-        val candidates = IndexPlanner.candidates(files, setOf("/a.jpg"))
+        val candidates = IndexPlanner.candidates(files, mapOf("/a.jpg" to (0L to 100_000L)))
         assertEquals(listOf("/b.jpg"), candidates.map { it.path })
+    }
+
+    @Test
+    fun changedFileIsReindexed() {
+        val files = listOf(file("/a.jpg", "image/jpeg"))
+        val candidates = IndexPlanner.candidates(
+            files,
+            mapOf("/a.jpg" to (1L to 100_000L))
+        )
+        assertEquals(listOf("/a.jpg"), candidates.map { it.path })
+    }
+
+    @Test
+    fun zeroHashImagesAreNotDeduped() {
+        val files = listOf(
+            file("/a.jpg", "image/jpeg", phash = 0L),
+            file("/b.jpg", "image/jpeg", phash = 0L)
+        )
+        assertEquals(2, IndexPlanner.candidates(files, emptyMap()).size)
     }
 
     @Test
@@ -68,7 +87,7 @@ class IndexPlannerTest {
         )
         assertEquals(
             listOf(IndexPlanner.KIND_PHOTO, IndexPlanner.KIND_VIDEO, IndexPlanner.KIND_AUDIO),
-            IndexPlanner.candidates(files, emptySet()).map { it.kind }
+            IndexPlanner.candidates(files, emptyMap()).map { it.kind }
         )
     }
 
@@ -78,7 +97,7 @@ class IndexPlannerTest {
             file("/small.jpg", "image/jpeg", size = 10_000, phash = 42L),
             file("/big.jpg", "image/jpeg", size = 90_000, phash = 42L)
         )
-        val candidates = IndexPlanner.candidates(files, emptySet())
+        val candidates = IndexPlanner.candidates(files, emptyMap())
         assertEquals(1, candidates.size)
         assertEquals("/big.jpg", candidates[0].path)
     }
@@ -89,7 +108,7 @@ class IndexPlannerTest {
             file("/small.jpg", "image/jpeg", size = 10_000, phash = 42L),
             file("/big.jpg", "image/jpeg", size = 90_000, phash = 42L)
         )
-        val candidates = IndexPlanner.candidates(files, emptySet(), dedupeByPerceptualHash = false)
+        val candidates = IndexPlanner.candidates(files, emptyMap(), dedupeByPerceptualHash = false)
         assertEquals(2, candidates.size)
         assertTrue(candidates.all { it.kind == IndexPlanner.KIND_PHOTO })
     }

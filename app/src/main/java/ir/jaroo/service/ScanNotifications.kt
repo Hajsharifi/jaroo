@@ -55,6 +55,14 @@ object ScanNotifications {
         .apply { cancelAction?.let { addAction(0, "لغو", it) } }
         .build()
 
+    fun failedNotification(context: Context, message: String) =
+        NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_menu_search)
+            .setContentTitle("اسکن جارو ناموفق بود")
+            .setContentText(message)
+            .setAutoCancel(true)
+            .build()
+
     fun finishedNotification(context: Context, filesSeen: Int, bytesScanned: Long) =
         NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_search)

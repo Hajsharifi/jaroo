@@ -47,13 +47,17 @@ object ChatRouter {
         ) {
             // A category mention wins over the generic "space" question.
             for ((tag, words) in categoryKeywords) {
-                if (words.any { q.contains(it) }) return RoutedQuestion.Category(tag)
+                if (words.any { KeywordMatcher.contains(question, it) }) {
+                    return RoutedQuestion.Category(tag)
+                }
             }
             return RoutedQuestion.BiggestSpace
         }
 
         for ((tag, words) in categoryKeywords) {
-            if (words.any { q.contains(it) }) return RoutedQuestion.Category(tag)
+            if (words.any { KeywordMatcher.contains(question, it) }) {
+                return RoutedQuestion.Category(tag)
+            }
         }
 
         return RoutedQuestion.Fallback

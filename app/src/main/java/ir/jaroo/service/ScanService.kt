@@ -250,10 +250,31 @@ class ScanService : Service() {
     private fun finish(filesSeen: Int, bytesScanned: Long, error: String?) {
         StorageWidgetProvider.updateAll(this)
         val manager = getSystemService(NotificationManager::class.java)
-        manager?.notify(
-            ScanNotifications.NOTIFICATION_ID + 1,
+        val notification = if (error != null) {
+            ScanNotifications.failedNotification(this, error)
+        } else {
             ScanNotifications.finishedNotification(this, filesSeen, bytesScanned)
-        )
+        }
+        manager?.notify(ScanNotifications.NOTIFICATION_ID + 1, notification)
+    }
+
+    /**
+     * Android 15 limits dataSync foreground services. Pause instead of letting
+     * the system kill the process so the session stays resumable.
+     */
+    override fun onTimeout(startId: Int) {
+        pauseForSystemTimeout()
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        pauseForSystemTimeout()
+    }
+
+    private fun pauseForSystemTimeout() {
+        pausedForBattery.set(true)
+        cancelled.set(true)
+        job?.cancel()
+        stopSelf()
     }
 
     private fun cancelPendingIntent(): PendingIntent {

@@ -40,6 +40,12 @@ class ChatIntentTest {
     }
 
     @Test
+    fun shortTokensDoNotMatchInsideUnrelatedWords() {
+        assertFalse(ChatIntent.isStorageQuestion("a number"))
+        assertFalse(ChatIntent.isStorageQuestion("ستاره‌ها"))
+    }
+
+    @Test
     fun anEmptyQuestionIsNotAStorageQuestion() {
         assertFalse(ChatIntent.isStorageQuestion("   "))
     }

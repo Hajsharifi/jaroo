@@ -1,5 +1,7 @@
 package ir.jaroo.ai
 
+import ir.jaroo.util.normalizePersian
+
 /** How the assistant treats the next question. */
 enum class ChatMode {
     /** Decide per question: storage questions get scan data, everything else is chat. */
@@ -32,13 +34,9 @@ object ChatIntent {
         "بزرگترین", "بزرگ‌ترین", "بدون ریسک", "بدون خطر", "چی فضا"
     )
 
-    // Normalised once so "پاک‌سازی" in a question still matches "پاکسازی".
-    private val normalizedWords: List<String> by lazy { storageWords.map(::normalize) }
-
     fun isStorageQuestion(question: String): Boolean {
-        val q = normalize(question)
-        if (q.isEmpty()) return false
-        return normalizedWords.any { q.contains(it) }
+        if (normalizePersian(question).isEmpty()) return false
+        return storageWords.any { KeywordMatcher.contains(question, it) }
     }
 
     fun resolve(mode: ChatMode, question: String): Boolean = when (mode) {
@@ -46,11 +44,4 @@ object ChatIntent {
         ChatMode.CHAT -> false
         ChatMode.AUTO -> isStorageQuestion(question)
     }
-
-    private fun normalize(value: String): String =
-        value.lowercase()
-            .replace('ي', 'ی')
-            .replace('ك', 'ک')
-            .replace("\u200c", "")
-            .trim()
 }

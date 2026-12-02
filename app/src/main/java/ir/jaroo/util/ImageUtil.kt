@@ -21,6 +21,32 @@ object ImageUtil {
         downscale(raw)
     }.getOrNull()
 
+    /** Same downscale, but reads the original from disk (used by the indexer). */
+    fun downscaleFile(
+        path: String,
+        maxSide: Int = MAX_SIDE,
+        quality: Int = QUALITY
+    ): ByteArray? = runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+        var sample = 1
+        while (bounds.outWidth / sample > maxSide || bounds.outHeight / sample > maxSide) {
+            sample *= 2
+        }
+
+        val bitmap = BitmapFactory.decodeFile(
+            path,
+            BitmapFactory.Options().apply { inSampleSize = sample }
+        ) ?: return null
+
+        val out = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, quality, out)
+        bitmap.recycle()
+        out.toByteArray()
+    }.getOrNull()
+
     fun downscale(
         bytes: ByteArray,
         maxSide: Int = MAX_SIDE,

@@ -13,7 +13,9 @@ import ir.jaroo.scan.detect.FileCategory
 import ir.jaroo.scan.detect.FileHasherWrapper
 import ir.jaroo.scan.detect.HeuristicTaggers
 import ir.jaroo.scan.detect.ImageHashProvider
+import ir.jaroo.scan.detect.AndroidBlurScoreProvider
 import ir.jaroo.scan.detect.AndroidImageHashProvider
+import ir.jaroo.scan.detect.BlurScoreProvider
 import ir.jaroo.scan.detect.NearDuplicateDetector
 import ir.jaroo.scan.detect.TagConfig
 import ir.jaroo.scan.metadata.FileMeta
@@ -42,6 +44,7 @@ class ScanCoordinator(
     private val metadataReader: MediaMetadataReader,
     private val hasher: FileHasherWrapper = DefaultFileHasherWrapper,
     private val imageHashes: ImageHashProvider = AndroidImageHashProvider,
+    private val blurScorer: BlurScoreProvider = AndroidBlurScoreProvider,
     private val emptyFolderRepository: EmptyFolderRepository? = null,
     private val apkInspector: ApkInspector? = null,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -367,6 +370,7 @@ class ScanCoordinator(
             }
 
             hashed = withPerceptualHash(hashed, stored, isImage, onError)
+            hashed = withBlurScore(hashed, stored, isImage, onError)
             partials += hashed
             done++
             if (shouldReport(done)) report(hashed.raw.path)
@@ -435,6 +439,37 @@ class ScanCoordinator(
         }
     }
 
+    /**
+     * Camera photos get a sharpness score so the BLURRY category is real. The
+     * score is reused for unchanged files and skipped for screenshots/downloads,
+     * where the tagger would ignore it anyway.
+     */
+    private fun withBlurScore(
+        item: EnrichedFile,
+        stored: ScannedFile?,
+        isImage: Boolean,
+        onError: () -> Unit
+    ): EnrichedFile {
+        if (!isImage) return item.copy(blurScore = null)
+        val meta = item.meta
+        val cameraPhoto = HeuristicTaggers.isCameraPhoto(
+            item.raw.path.lowercase(),
+            item.raw.name.lowercase(),
+            meta
+        )
+        if (!cameraPhoto) return item.copy(blurScore = null)
+        if (item.unchanged && stored?.blurScore != null) {
+            return item.copy(blurScore = stored.blurScore)
+        }
+        return try {
+            item.copy(blurScore = blurScorer.score(item.raw.path))
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            onError()
+            item
+        }
+    }
+
     private suspend fun persist(
         item: EnrichedFile,
         isDuplicate: Boolean,
@@ -449,11 +484,20 @@ class ScanCoordinator(
             nowMs = clock(),
             config = tagConfig,
             installedPackages = installedPackages,
+            blurScore = item.blurScore,
             apkPackageResolver = apkPackageResolver
         ).toMutableSet()
 
         if (isDuplicate) tags += FileCategory.DUPLICATE_EXACT
         if (isNearDuplicate) tags += FileCategory.DUPLICATE_NEAR
+
+        // An APK waiting to be installed is not "already installed"; only tag it
+        // when the installed app is at least as new as the file.
+        if (FileCategory.INSTALLED_APK in tags &&
+            apkInspector?.isInstalledAndCurrent(item.raw.path) == false
+        ) {
+            tags -= FileCategory.INSTALLED_APK
+        }
 
         val entity = ScannedFile(
             id = item.id ?: 0,

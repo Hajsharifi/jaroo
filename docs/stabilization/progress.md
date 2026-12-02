@@ -22,6 +22,7 @@
 | ۱۳ | صیقل نهایی (بتا ۱۷) | ✅ | ۲۶۷ تست، کش بردار + رفع بیلد؛ R8 تلاش و برگشت |
 | ۱۴ | UI + پشتیبان + جست‌وجوی مشابه (بتا ۱۸) | ✅ | ۲۷۳ تست، کرش‌لاگ، بکاپ، مشابه‌یابی، روند |
 | ۱۵ | ایمنی و درستی (بتا ۱۹) | ✅ | ۲۸۷ تست، near محافظه‌کار، سبد امن، اسکن افزایشی |
+| ۱۶ | درستی P1 (بتا ۲۰) | ✅ | ۲۹۶ تست، تاری واقعی، APK versionCode، ایندکس تازه |
 
 ## فاز ۱ — ایمنی دیتابیس
 
@@ -394,6 +395,36 @@
 - [x] اسکن دوم هش‌ها را reuse می‌کند و ردیف جدید می‌سازد (تست).
 - [x] کپی سوم تکراری تشخیص داده می‌شود (تست).
 - [x] ۲۸۷ تست، ۰ خطا.
+
+## نسخهٔ ۲۰ — ادامهٔ درستی P1 (بتا ۲۰)
+
+**تغییرها**
+
+- `BlurScoreProvider` + `AndroidBlurScoreProvider`: امتیاز تیزی برای عکس‌های دوربین
+  (downscale 512px)؛ `ScanCoordinator` آن را ذخیره و به `HeuristicTaggers` می‌دهد.
+  دستهٔ BLURRY دیگر خالی نیست.
+- `ApkInspector`: `installedVersionCode`/`apkVersionCode` و `isInstalledAndCurrent`؛
+  APK جدیدتر از نسخهٔ نصب‌شده برچسب INSTALLED_APK نمی‌گیرد.
+- `KeywordMatcher`: مرز کلمه برای توکن‌های کوتاه (`mb`, `gb`, `تار`, `apk`, …) در
+  `ChatIntent` و `ChatRouter`.
+- `SemanticDao.indexedItems` + `IndexPlanner` با mtime/size: فایل تغییریافته دوباره
+  ایندکس می‌شود؛ dHash صفر dedupe نمی‌شود.
+- `ImageUtil.downscaleFile` و استفاده در `SemanticIndexer` به‌جای `readBytes` ۴۰MB.
+- `ModelManager`: پاسخ ۴۱۶ فایل ناقص را پاک می‌کند؛ `ModelsViewModel`: وای‌فای
+  metered رد می‌شود و RAM دستگاه با `requiredRamGb` مقایسه می‌شود.
+- `ScanNotifications.failedNotification` + استفاده از `error` در `finish`؛
+  `onTimeout` (اندروید ۱۵) اسکن را متوقف و قابل‌ادامه می‌کند.
+
+**پذیرش**
+
+- [x] عکس دوربین امتیاز تیزی و برچسب BLURRY می‌گیرد؛ اسکرین‌شات نه (۲ تست).
+- [x] APK جدیدتر برچسب نمی‌خورد (تست).
+- [x] «number»/«تاریخ»/«ستاره» دیگر اشتباه مطابقت نمی‌کنند (۳ تست).
+- [x] فایل تغییریافته دوباره ایندکس می‌شود و dHash صفر dedupe نمی‌شود (۲ تست).
+- [x] downscale عکس (تست).
+- [x] ۲۹۶ تست، ۰ خطا.
+
+**موکول:** pin کردن URL مدل‌ها (شبکه بسته بود)، پیشرفت/لغو SHA-256، P2/P3.
 
 ## موارد باز
 

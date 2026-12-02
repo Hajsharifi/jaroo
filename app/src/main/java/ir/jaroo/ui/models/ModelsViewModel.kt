@@ -1,5 +1,6 @@
 package ir.jaroo.ui.models
 
+import android.app.ActivityManager
 import android.app.Application
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -83,6 +84,17 @@ class ModelsViewModel(application: Application) : AndroidViewModel(application) 
 
     fun download(info: ModelInfo) {
         if (jobs[info.id]?.isActive == true) return
+        val memory = getApplication<Application>().getSystemService(ActivityManager::class.java)
+        val infoMemory = ActivityManager.MemoryInfo()
+        memory?.getMemoryInfo(infoMemory)
+        val deviceGb = (infoMemory.totalMem / (1024.0 * 1024 * 1024)).toInt()
+        if (info.requiredRamGb > 0 && deviceGb in 1 until info.requiredRamGb) {
+            _state.value = _state.value.copy(
+                message = "این مدل حدود ${info.requiredRamGb.toPersianDigits()} گیگ رم " +
+                    "می‌خواهد؛ گوشی ${deviceGb.toPersianDigits()} گیگ دارد."
+            )
+            return
+        }
         jobs[info.id] = viewModelScope.launch {
             store.download(info).collect { state ->
                 when (state) {
@@ -276,7 +288,10 @@ class ModelsViewModel(application: Application) : AndroidViewModel(application) 
         val cm = getApplication<Application>().getSystemService(ConnectivityManager::class.java)
             ?: return true
         val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
-        return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+        val unmetered = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+        return unmetered && (
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+            )
     }
 }
