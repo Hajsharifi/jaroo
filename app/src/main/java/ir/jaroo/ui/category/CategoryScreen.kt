@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -67,6 +68,8 @@ fun CategoryScreen(tag: String, onBack: () -> Unit = {}) {
     val state by vm.state.collectAsStateWithLifecycle()
     var preview by remember { mutableStateOf<ScannedFile?>(null) }
     var pendingDelete by remember { mutableStateOf<EmptyFolder?>(null) }
+    var comparing by remember { mutableStateOf<DuplicateGroupView?>(null) }
+    var reviewing by remember { mutableStateOf(false) }
 
     LaunchedEffect(tag) { vm.init(tag) }
 
@@ -77,6 +80,11 @@ fun CategoryScreen(tag: String, onBack: () -> Unit = {}) {
         ) {
             TextButton(onClick = onBack) { Text("← بازگشت") }
             Spacer(Modifier.weight(1f))
+            if (state.isReviewable && state.files.isNotEmpty()) {
+                TextButton(onClick = { reviewing = true }) {
+                    Text("مرور سریع", fontSize = 12.sp)
+                }
+            }
             if (state.visibleFiles.isNotEmpty()) {
                 TextButton(onClick = vm::toggleAll) {
                     Text(
@@ -131,6 +139,22 @@ fun CategoryScreen(tag: String, onBack: () -> Unit = {}) {
                     "فیلتر نوع را عوض کن یا «همه» را بزن."
                 }
             )
+        } else if (state.groups.isNotEmpty() && state.kindFilter == null) {
+            LazyColumn(
+                modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+                contentPadding = PaddingValues(vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(state.groups, key = { it.keepId }) { group ->
+                    DuplicateGroupCard(
+                        group = group,
+                        state = state,
+                        onToggle = vm::toggle,
+                        onPreview = { preview = it },
+                        onCompare = { comparing = group }
+                    )
+                }
+            }
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
@@ -229,6 +253,34 @@ fun CategoryScreen(tag: String, onBack: () -> Unit = {}) {
             dismissButton = {
                 TextButton(onClick = { pendingDelete = null }) { Text("انصراف") }
             }
+        )
+    }
+
+    comparing?.let { group ->
+        DuplicateCompareDialog(
+            group = group,
+            onTrashIds = { ids -> vm.trashIds(ids) },
+            onDismiss = { comparing = null }
+        )
+    }
+
+    if (reviewing) {
+        val reviewFiles = if (state.suggestedDeleteIds.isNotEmpty()) {
+            state.files.filter { it.id in state.suggestedDeleteIds }
+        } else {
+            state.files
+        }
+        val reference = state.keepIds.firstOrNull()?.let { keepId ->
+            state.files.firstOrNull { it.id == keepId }
+        }
+        ReviewDialog(
+            files = reviewFiles,
+            reference = reference,
+            onTrashIds = { ids ->
+                vm.trashIds(ids)
+                reviewing = false
+            },
+            onDismiss = { reviewing = false }
         )
     }
 }
@@ -402,6 +454,48 @@ private fun FolderRow(folder: EmptyFolder, onDelete: () -> Unit) {
             }
             Spacer(Modifier.size(8.dp))
             TextButton(onClick = onDelete) { Text("حذف پوشه", fontSize = 11.sp) }
+        }
+    }
+}
+
+@Composable
+private fun DuplicateGroupCard(
+    group: DuplicateGroupView,
+    state: CategoryUiState,
+    onToggle: (Long) -> Unit,
+    onPreview: (ScannedFile) -> Unit,
+    onCompare: () -> Unit
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "${group.members.size.toPersianDigits()} نسخه · " +
+                        group.bytes.formatBytesPrecise(),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onCompare) { Text("مقایسه", fontSize = 11.sp) }
+            }
+            Spacer(Modifier.size(6.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(group.members, key = { it.id }) { member ->
+                    Box(Modifier.size(104.dp)) {
+                        FileTile(
+                            file = member,
+                            checked = member.id in state.selectedIds,
+                            isKept = member.id == group.keepId,
+                            suggested = member.id != group.keepId,
+                            onToggle = { onToggle(member.id) },
+                            onPreview = { onPreview(member) }
+                        )
+                    }
+                }
+            }
         }
     }
 }

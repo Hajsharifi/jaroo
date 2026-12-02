@@ -36,7 +36,8 @@ data class CategoryUiState(
     val keepIds: Set<Long> = emptySet(),
     val suggestedDeleteIds: Set<Long> = emptySet(),
     val kindFilter: FileKind? = null,
-    val folders: List<EmptyFolder> = emptyList()
+    val folders: List<EmptyFolder> = emptyList(),
+    val groups: List<DuplicateGroupView> = emptyList()
 ) {
     val selectedBytes: Long
         get() = SelectionCalculator.selectedBytes(selectedIds, files)
@@ -49,6 +50,12 @@ data class CategoryUiState(
 
     val visibleFiles: List<ScannedFile>
         get() = kindFilter?.let { kind -> files.filter { it.kind == kind.name } } ?: files
+
+    /** Categories that benefit from a one-by-one swipe review. */
+    val isReviewable: Boolean
+        get() = tag == FileCategory.DUPLICATE_EXACT.name ||
+            tag == FileCategory.DUPLICATE_NEAR.name ||
+            tag == FileCategory.BLURRY.name
 }
 
 class CategoryViewModel(application: Application) : AndroidViewModel(application) {
@@ -115,6 +122,7 @@ class CategoryViewModel(application: Application) : AndroidViewModel(application
             }
             _state.value = _state.value.copy(
                 files = files,
+                groups = DuplicateGroups.build(files, tag),
                 folders = emptyList(),
                 kindFilter = _state.value.kindFilter?.takeIf { kind ->
                     files.any { it.kind == kind.name }
@@ -146,6 +154,16 @@ class CategoryViewModel(application: Application) : AndroidViewModel(application
             )
             load()
         }
+    }
+
+    fun setSelection(ids: Set<Long>) {
+        _state.value = _state.value.copy(selectedIds = ids)
+    }
+
+    /** Trashes an explicit set, used by the swipe review and the compare dialog. */
+    fun trashIds(ids: Set<Long>) {
+        val files = _state.value.files.filter { it.id in ids }
+        if (files.isNotEmpty()) trash(files)
     }
 
     fun setKindFilter(kind: FileKind?) {
