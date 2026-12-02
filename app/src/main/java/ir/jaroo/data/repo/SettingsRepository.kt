@@ -24,6 +24,9 @@ class SettingsRepository constructor(
     val downloadMaxAgeDays: Flow<Int> =
         data.map { it[SettingsKeys.DOWNLOAD_MAX_AGE_DAYS] ?: SettingsDefaults.DOWNLOAD_MAX_AGE_DAYS }
 
+    val archiveMaxAgeDays: Flow<Int> =
+        data.map { it[SettingsKeys.ARCHIVE_MAX_AGE_DAYS] ?: SettingsDefaults.ARCHIVE_MAX_AGE_DAYS }
+
     val largeFileThreshold: Flow<Long> =
         data.map { it[SettingsKeys.LARGE_FILE_THRESHOLD] ?: SettingsDefaults.LARGE_FILE_THRESHOLD }
 
@@ -70,6 +73,10 @@ class SettingsRepository constructor(
 
     suspend fun setDownloadMaxAgeDays(value: Int) {
         context.jarooSettings.edit { it[SettingsKeys.DOWNLOAD_MAX_AGE_DAYS] = value }
+    }
+
+    suspend fun setArchiveMaxAgeDays(value: Int) {
+        context.jarooSettings.edit { it[SettingsKeys.ARCHIVE_MAX_AGE_DAYS] = value }
     }
 
     suspend fun setLargeFileThreshold(value: Long) {

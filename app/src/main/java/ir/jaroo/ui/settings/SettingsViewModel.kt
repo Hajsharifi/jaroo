@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import ir.jaroo.ai.ModelCatalog
 import ir.jaroo.ai.ModelManager
+import ir.jaroo.data.BackupManager
 import ir.jaroo.data.db.JarooDatabase
 import ir.jaroo.data.repo.FileRepository
 import ir.jaroo.data.repo.ScanRepository
@@ -13,20 +14,24 @@ import ir.jaroo.data.repo.SettingsRepository
 import ir.jaroo.data.repo.TrashRepository
 import ir.jaroo.di.DatabaseModule
 import ir.jaroo.scan.TagRefilter
+import ir.jaroo.util.CrashReporter
 import ir.jaroo.scan.detect.TagConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.system.exitProcess
 
 data class SettingsUiState(
     val minDuplicateKb: Int = 256,
     val screenshotDays: Int = 30,
     val downloadDays: Int = 90,
+    val archiveDays: Int = 180,
     val largeFileMb: Int = 100,
     val blurPreset: Int = 100,
     val includeHidden: Boolean = false,
@@ -34,7 +39,8 @@ data class SettingsUiState(
     val modelInstalled: Boolean = false,
     val themeMode: Int = 0,
     val message: String? = null,
-    val busy: Boolean = false
+    val busy: Boolean = false,
+    val lastCrash: String? = null
 )
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
@@ -57,6 +63,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             val minKb = (settings.minFileSize.first() / 1024).toInt()
             val shot = settings.screenshotMaxAgeDays.first()
             val down = settings.downloadMaxAgeDays.first()
+            val archive = settings.archiveMaxAgeDays.first()
             val largeMb = (settings.largeFileThreshold.first() / (1024 * 1024)).toInt()
             val blur = settings.blurThreshold.first().toInt()
             val hidden = settings.includeHiddenFiles.first()
@@ -67,12 +74,14 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 minDuplicateKb = minKb,
                 screenshotDays = shot,
                 downloadDays = down,
+                archiveDays = archive,
                 largeFileMb = largeMb,
                 blurPreset = blur,
                 includeHidden = hidden,
                 activeModelId = modelId,
                 modelInstalled = modelId.isNotBlank() && modelManager.isInstalled(modelId),
-                themeMode = theme
+                themeMode = theme,
+                lastCrash = CrashReporter.lastCrash(application)
             )
         }
     }
@@ -80,6 +89,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun setMinDuplicateKb(value: Int) = update { it.copy(minDuplicateKb = value) }
     fun setScreenshotDays(value: Int) = update { it.copy(screenshotDays = value) }
     fun setDownloadDays(value: Int) = update { it.copy(downloadDays = value) }
+    fun setArchiveDays(value: Int) = update { it.copy(archiveDays = value) }
     fun setLargeFileMb(value: Int) = update { it.copy(largeFileMb = value) }
     fun setBlurPreset(value: Int) = update { it.copy(blurPreset = value) }
     fun setIncludeHidden(value: Boolean) = update { it.copy(includeHidden = value) }
@@ -96,6 +106,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             settings.setMinFileSize(next.minDuplicateKb.toLong() * 1024)
             settings.setScreenshotMaxAgeDays(next.screenshotDays)
             settings.setDownloadMaxAgeDays(next.downloadDays)
+            settings.setArchiveMaxAgeDays(next.archiveDays)
             settings.setLargeFileThreshold(next.largeFileMb.toLong() * 1024 * 1024)
             settings.setBlurThreshold(next.blurPreset.toFloat())
             settings.setIncludeHiddenFiles(next.includeHidden)
@@ -108,6 +119,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                         TagConfig(
                             screenshotMaxAgeDays = next.screenshotDays,
                             downloadMaxAgeDays = next.downloadDays,
+                            archiveMaxAgeDays = next.archiveDays,
                             largeFileBytes = next.largeFileMb.toLong() * 1024 * 1024,
                             blurThreshold = next.blurPreset.toDouble()
                         )
@@ -158,5 +170,50 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun clearMessage() {
         _state.value = _state.value.copy(message = null)
+    }
+
+    fun clearCrash() {
+        CrashReporter.clear(getApplication<Application>())
+        _state.value = _state.value.copy(lastCrash = null)
+    }
+
+    fun exportBackup(uri: Uri) {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(busy = true, message = null)
+            val ok = withContext(Dispatchers.IO) {
+                BackupManager(getApplication<Application>(), db).exportTo(uri)
+            }
+            _state.value = _state.value.copy(
+                busy = false,
+                message = if (ok) {
+                    "پشتیبان ذخیره شد (اسکن، ایندکس و سبد). مدل‌ها شامل نمی‌شوند."
+                } else {
+                    "ذخیرهٔ پشتیبان ناموفق بود."
+                }
+            )
+        }
+    }
+
+    /** Restores the database and restarts the process so Room reopens it. */
+    fun importBackup(uri: Uri) {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(busy = true, message = null)
+            val ok = withContext(Dispatchers.IO) {
+                BackupManager(getApplication<Application>(), db).importFrom(uri)
+            }
+            if (!ok) {
+                _state.value = _state.value.copy(
+                    busy = false,
+                    message = "بازیابی ناموفق بود؛ فایل انتخاب‌شده پشتیبان معتبر جارو نیست."
+                )
+                return@launch
+            }
+            _state.value = _state.value.copy(
+                busy = false,
+                message = "بازیابی انجام شد؛ برنامه بسته می‌شود. دوباره بازش کن."
+            )
+            delay(2000)
+            exitProcess(0)
+        }
     }
 }

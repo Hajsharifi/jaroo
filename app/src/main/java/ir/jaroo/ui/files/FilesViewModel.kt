@@ -3,6 +3,8 @@ package ir.jaroo.ui.files
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import ir.jaroo.ai.EmbeddingProvider
+import ir.jaroo.ai.ModelCatalog
 import ir.jaroo.data.db.JarooDatabase
 import ir.jaroo.data.db.entity.ScannedFile
 import ir.jaroo.data.repo.FileRepository
@@ -10,6 +12,11 @@ import ir.jaroo.data.repo.ScanRepository
 import ir.jaroo.data.repo.TrashRepository
 import ir.jaroo.di.DatabaseModule
 import ir.jaroo.scan.FileKind
+import ir.jaroo.search.SearchKind
+import ir.jaroo.search.SearchRanker
+import ir.jaroo.search.SimilarItem
+import ir.jaroo.search.SimilarState
+import ir.jaroo.search.VectorCache
 import ir.jaroo.trash.AndroidMediaStoreNotifier
 import ir.jaroo.trash.TrashManager
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 enum class BrowserMode { FILES, FOLDERS, CHANGES }
 
@@ -62,6 +70,12 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _state = MutableStateFlow(FilesUiState())
     val state: StateFlow<FilesUiState> = _state.asStateFlow()
+
+    private val embedding = EmbeddingProvider.engine
+    private val semanticDao by lazy { db.semanticDao() }
+    private val vectorCache = VectorCache()
+    private val _similar = MutableStateFlow<SimilarState?>(null)
+    val similar: StateFlow<SimilarState?> = _similar.asStateFlow()
 
     init {
         load()
@@ -135,6 +149,82 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearMessage() {
         _state.value = _state.value.copy(message = null)
+    }
+
+    /**
+     * Finds indexed photos that look like [path]. The embedding model is shared
+     * with the search tab, so loading it may unload the chat model to free RAM.
+     */
+    fun findSimilar(path: String) {
+        viewModelScope.launch {
+            _similar.value = SimilarState(loading = true)
+            val info = ModelCatalog.defaultEmbedding
+            val modelFile = File(
+                getApplication<Application>().filesDir,
+                "models/${info.effectiveFileName}"
+            )
+            if (!modelFile.isFile) {
+                _similar.value = SimilarState(
+                    message = "اول مدل جست‌وجو را از تب «مدل‌ها» دانلود کن."
+                )
+                return@launch
+            }
+            if (!EmbeddingProvider.ensureLoaded(modelFile.absolutePath)) {
+                _similar.value = SimilarState(
+                    message = "مدل جست‌وجو بالا نیامد — ${embedding.lastError ?: "دلیل نامشخص"}"
+                )
+                return@launch
+            }
+
+            val bytes = withContext(Dispatchers.IO) {
+                val file = File(path)
+                if (!file.isFile || file.length() > 40L * 1024 * 1024) {
+                    null
+                } else {
+                    runCatching { file.readBytes() }.getOrNull()
+                }
+            }
+            if (bytes == null) {
+                _similar.value = SimilarState(message = "این عکس برای مقایسه خوانده نشد.")
+                return@launch
+            }
+
+            val vector = embedding.embedImage(bytes)
+            if (vector == null) {
+                _similar.value = SimilarState(
+                    message = "این عکس به بردار تبدیل نشد — ${embedding.lastError ?: "دلیل نامشخص"}"
+                )
+                return@launch
+            }
+
+            val results = withContext(Dispatchers.IO) {
+                val decoded = vectorCache.get(semanticDao.all())
+                SearchRanker.rankDecoded(
+                    query = vector,
+                    items = decoded,
+                    kind = SearchKind.PHOTO,
+                    limit = 12,
+                    minScore = 0.2f
+                )
+            }.filter { it.item.path != path }
+                .map {
+                    SimilarItem(
+                        path = it.item.path,
+                        name = it.item.name,
+                        mimeType = it.item.mimeType,
+                        percent = it.percent
+                    )
+                }
+
+            _similar.value = SimilarState(
+                items = results,
+                message = if (results.isEmpty()) "عکس مشابهی در ایندکس پیدا نشد." else null
+            )
+        }
+    }
+
+    fun clearSimilar() {
+        _similar.value = null
     }
 
     private fun recompute() {

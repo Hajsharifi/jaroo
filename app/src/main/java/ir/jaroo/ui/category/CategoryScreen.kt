@@ -229,6 +229,7 @@ fun CategoryScreen(tag: String, onBack: () -> Unit = {}) {
             height = file.height,
             durationMs = file.durationMs,
             modifiedEpochMs = file.lastModifiedEpochMs,
+            blurScore = file.blurScore,
             onDismiss = { preview = null },
             onTrash = {
                 vm.trashSingle(file.id)
@@ -398,7 +399,7 @@ private fun AdviceBar(state: CategoryUiState, onSelectSuggested: () -> Unit) {
         Column(Modifier.padding(12.dp)) {
             Text(
                 "بهترین نسخهٔ هر گروه با «نگه دار» مشخص شده. " +
-                    "${state.suggestedDeleteIds.size.toPersianDigits()} نسخهٔ دیگر قابل حذف است.",
+                    state.visibleSuggestedCount.toPersianDigits() + " نسخهٔ دیگر قابل حذف است.",
                 fontSize = 12.sp,
                 lineHeight = 18.sp,
                 color = MaterialTheme.colorScheme.onSecondaryContainer

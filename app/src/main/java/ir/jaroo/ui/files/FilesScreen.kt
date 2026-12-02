@@ -56,6 +56,7 @@ import ir.jaroo.util.toPersianDigits
 fun FilesScreen(onBack: () -> Unit = {}) {
     val vm: FilesViewModel = viewModel()
     val state by vm.state.collectAsStateWithLifecycle()
+    val similar by vm.similar.collectAsStateWithLifecycle()
     var preview by remember { mutableStateOf<ScannedFile?>(null) }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -124,10 +125,27 @@ fun FilesScreen(onBack: () -> Unit = {}) {
             height = file.height,
             durationMs = file.durationMs,
             modifiedEpochMs = file.lastModifiedEpochMs,
-            onDismiss = { preview = null },
+            blurScore = file.blurScore,
+            similar = similar,
+            onFindSimilar = if (file.kind == "PHOTO") {
+                { vm.findSimilar(file.path) }
+            } else {
+                null
+            },
+            onOpenSimilar = { item ->
+                state.all.firstOrNull { it.path == item.path }?.let {
+                    vm.clearSimilar()
+                    preview = it
+                }
+            },
+            onDismiss = {
+                preview = null
+                vm.clearSimilar()
+            },
             onTrash = {
                 vm.trash(file)
                 preview = null
+                vm.clearSimilar()
             }
         )
     }

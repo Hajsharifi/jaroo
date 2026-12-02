@@ -41,6 +41,17 @@ class FileBrowserTest {
     }
 
     @Test
+    fun persianSearchIgnoresArabicLettersAndZwnj() {
+        val files = listOf(
+            file("/DCIM/عكس-ساحل.jpg", 10, 1, "PHOTO"),
+            file("/DCIM/گزارش\u200cمالی.pdf", 20, 2, "DOCUMENT")
+        )
+
+        assertEquals(1, FileBrowser.visible(files, null, "عکس", null).size)
+        assertEquals(1, FileBrowser.visible(files, null, "گزارش مالی", null).size)
+    }
+
+    @Test
     fun sortsBySizeDateAndName() {
         val small = file("/a.jpg", 10, 2, "PHOTO")
         val large = file("/b.jpg", 30, 1, "PHOTO")

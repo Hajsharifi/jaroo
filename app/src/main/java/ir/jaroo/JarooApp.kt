@@ -3,6 +3,7 @@ package ir.jaroo
 import android.app.Application
 import android.util.Log
 import ir.jaroo.trash.TrashManager
+import ir.jaroo.util.CrashReporter
 import ir.jaroo.widget.StorageWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -14,6 +15,7 @@ class JarooApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        CrashReporter.install(this)
         StorageWidgetProvider.updateAll(this)
 
         // Finish or undo any trash move/restore/purge that a crash interrupted,

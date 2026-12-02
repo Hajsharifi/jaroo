@@ -49,6 +49,26 @@ class ZipInspectorTest {
     }
 
     @Test
+    fun verificationKeepsRealDuplicates() {
+        val path = zip("a.txt" to "same", "b.txt" to "same").absolutePath
+        val groups = ZipInspector.verifiedDuplicates(path, ZipInspector.entries(path))
+
+        assertEquals(1, groups.size)
+        assertTrue(groups.single().verified)
+    }
+
+    @Test
+    fun verificationDropsAFalseCrcGroup() {
+        val path = zip("a.txt" to "aaaa", "b.txt" to "bbbb").absolutePath
+        val fake = listOf(
+            ZipEntryInfo("a.txt", 4, 4, 1),
+            ZipEntryInfo("b.txt", 4, 4, 1)
+        )
+
+        assertTrue(ZipInspector.verifiedDuplicates(path, fake).isEmpty())
+    }
+
+    @Test
     fun missingArchiveIsEmptyNotACrash() {
         assertTrue(ZipInspector.entries(File(tmp.root, "nope.zip").absolutePath).isEmpty())
     }

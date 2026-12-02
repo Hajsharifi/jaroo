@@ -14,6 +14,7 @@ object SettingsKeys {
     val MIN_FILE_SIZE = longPreferencesKey("min_file_size")
     val SCREENSHOT_MAX_AGE_DAYS = intPreferencesKey("screenshot_max_age_days")
     val DOWNLOAD_MAX_AGE_DAYS = intPreferencesKey("download_max_age_days")
+    val ARCHIVE_MAX_AGE_DAYS = intPreferencesKey("archive_max_age_days")
     val LARGE_FILE_THRESHOLD = longPreferencesKey("large_file_threshold")
     val BLUR_THRESHOLD = floatPreferencesKey("blur_threshold")
     val INCLUDE_HIDDEN_FILES = booleanPreferencesKey("include_hidden_files")
@@ -41,6 +42,7 @@ object SettingsDefaults {
     const val MIN_FILE_SIZE = 262_144L
     const val SCREENSHOT_MAX_AGE_DAYS = 30
     const val DOWNLOAD_MAX_AGE_DAYS = 90
+    const val ARCHIVE_MAX_AGE_DAYS = 180
     const val LARGE_FILE_THRESHOLD = 104_857_600L
     const val BLUR_THRESHOLD = 100.0f
     const val INCLUDE_HIDDEN_FILES = false

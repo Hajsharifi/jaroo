@@ -51,7 +51,7 @@ fun ArchivePreview(path: String) {
     }
     var checkDuplicates by remember(path) { mutableStateOf(false) }
     val duplicates = remember(entries, checkDuplicates) {
-        if (checkDuplicates) ZipInspector.duplicates(entries) else emptyList()
+        if (checkDuplicates) ZipInspector.verifiedDuplicates(path, entries) else emptyList()
     }
 
     if (entries.isEmpty()) {
@@ -88,7 +88,8 @@ fun ArchivePreview(path: String) {
                 )
             } else {
                 Text(
-                    "${duplicates.size.toPersianDigits()} گروه تکراری",
+                    "${duplicates.size.toPersianDigits()} گروه تکراری" +
+                        if (duplicates.all { it.verified }) " (تأییدشده با SHA-256)" else " (بر اساس CRC)",
                     color = Color.White,
                     fontSize = 12.sp
                 )

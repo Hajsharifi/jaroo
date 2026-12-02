@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -22,6 +23,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -39,6 +43,17 @@ fun SettingsScreen() {
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let(vm::importModel) }
+
+    var confirmRestore by remember { mutableStateOf(false) }
+    var restoreUri by remember { mutableStateOf<android.net.Uri?>(null) }
+
+    val backupWriter = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri -> uri?.let(vm::exportBackup) }
+
+    val backupReader = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> uri?.let { restoreUri = it; confirmRestore = true } }
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
@@ -69,6 +84,14 @@ fun SettingsScreen() {
                 options = listOf(30, 60, 90, 180),
                 current = state.downloadDays,
                 onSelect = vm::setDownloadDays
+            )
+            Divider()
+            CycleRow(
+                title = "آرشیوهای قدیمی‌تر از",
+                value = "${state.archiveDays.toPersianDigits()} روز",
+                options = listOf(90, 180, 365, 730),
+                current = state.archiveDays,
+                onSelect = vm::setArchiveDays
             )
             Divider()
             CycleRow(
@@ -164,6 +187,52 @@ fun SettingsScreen() {
             }
         }
 
+        SettingsSection("پشتیبان‌گیری و بازیابی") {
+            Text(
+                "اسکن‌ها، برچسب‌ها و ایندکس جست‌وجو در یک فایل ذخیره می‌شود. " +
+                    "مدل‌های هوش مصنوعی شامل نمی‌شوند.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = { backupWriter.launch("jaroo-backup.db") },
+                    enabled = !state.busy,
+                    modifier = Modifier.weight(1f)
+                ) { Text("ذخیرهٔ پشتیبان", fontSize = 12.sp) }
+                Button(
+                    onClick = { backupReader.launch(arrayOf("*/*")) },
+                    enabled = !state.busy,
+                    modifier = Modifier.weight(1f)
+                ) { Text("بازیابی", fontSize = 12.sp) }
+            }
+        }
+
+        state.lastCrash?.let { crash ->
+            SettingsSection("گزارش خطای اخیر") {
+                Text(
+                    "اگر برنامه کرش کرده، متن زیر همان است؛ آن را کپی کن و بفرست.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    crash,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                    maxLines = 8,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp)
+                )
+                TextButton(onClick = vm::clearCrash) { Text("پاک کردن گزارش") }
+            }
+        }
+
         state.message?.let { message ->
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -189,6 +258,33 @@ fun SettingsScreen() {
         }
 
         androidx.compose.foundation.layout.Spacer(Modifier.size(24.dp))
+    }
+
+    if (confirmRestore) {
+        AlertDialog(
+            onDismissRequest = { confirmRestore = false; restoreUri = null },
+            title = { Text("بازیابی پشتیبان؟") },
+            text = {
+                Text(
+                    "دیتابیس فعلی (اسکن‌ها، ایندکس، سبد) با محتوای فایل پشتیبان جایگزین " +
+                        "می‌شود و برنامه بسته می‌شود. مدل‌ها دست‌نخورده می‌مانند."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmRestore = false
+                        restoreUri?.let(vm::importBackup)
+                        restoreUri = null
+                    }
+                ) { Text("بازیابی") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { confirmRestore = false; restoreUri = null }
+                ) { Text("انصراف") }
+            }
+        )
     }
 }
 

@@ -56,6 +56,27 @@ class ScanRepository constructor(
         }
     }
 
+    /**
+     * Keeps the last [keepSessions] session rows for the storage trend, but
+     * only the last [keepFileRows] sessions' file rows. Older sessions keep
+     * their byte totals without keeping tens of thousands of file rows.
+     */
+    suspend fun pruneSessions(
+        currentSessionId: Long,
+        keepSessions: Int = 10,
+        keepFileRows: Int = 2
+    ) {
+        if (currentSessionId <= 0) return
+        val sessionCutoff = currentSessionId - (keepSessions - 1).coerceAtLeast(1)
+        val fileCutoff = currentSessionId - (keepFileRows - 1).coerceAtLeast(1)
+        database.withTransaction {
+            database.fileDao().deleteOldSessions(fileCutoff)
+            duplicateGroupDao.deleteOlderThan(fileCutoff)
+            database.emptyFolderDao().deleteBefore(fileCutoff)
+            sessionDao.deleteBefore(sessionCutoff)
+        }
+    }
+
     // Duplicate groups
     suspend fun insertDuplicateGroups(groups: List<DuplicateGroup>) = duplicateGroupDao.insertAll(groups)
 

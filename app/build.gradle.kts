@@ -31,7 +31,7 @@ android {
         applicationId = "ir.jaroo"
         minSdk = 31
         targetSdk = 36
-        versionCode = 18
+        versionCode = 19
         versionName = "1.1.0"
         vectorDrawables.useSupportLibrary = true
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -91,6 +91,15 @@ android {
                 "proguard-rules.pro"
             )
             signingConfig = signingConfigs.findByName("release")
+        }
+    }
+
+    testOptions {
+        unitTests.all {
+            // Small build box: cap the test JVM and recycle it so Robolectric
+            // and Room tests do not accumulate memory across the whole suite.
+            it.maxHeapSize = "512m"
+            it.forkEvery = 40
         }
     }
 

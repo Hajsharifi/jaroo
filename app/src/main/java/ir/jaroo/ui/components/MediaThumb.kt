@@ -2,6 +2,7 @@ package ir.jaroo.ui.components
 
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,9 +13,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import android.content.Intent
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -28,10 +34,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -44,7 +52,10 @@ import coil.decode.VideoFrameDecoder
 import coil.request.ImageRequest
 import ir.jaroo.ai.FileExplainInput
 import ir.jaroo.ai.FileExplainer
+import ir.jaroo.search.SimilarItem
+import ir.jaroo.search.SimilarState
 import ir.jaroo.util.formatBytesPrecise
+import ir.jaroo.util.toPersianDigits
 import java.io.File
 
 /** One image loader that also understands video files (frame instead of error). */
@@ -137,6 +148,10 @@ fun MediaPreviewDialog(
     height: Int? = null,
     durationMs: Long? = null,
     modifiedEpochMs: Long? = null,
+    blurScore: Double? = null,
+    similar: SimilarState? = null,
+    onFindSimilar: (() -> Unit)? = null,
+    onOpenSimilar: ((SimilarItem) -> Unit)? = null,
     onDismiss: () -> Unit,
     onTrash: (() -> Unit)? = null
 ) {
@@ -191,6 +206,8 @@ fun MediaPreviewDialog(
                         lowerMime?.startsWith("text/") == true ||
                             lowerMime == "application/json" ||
                             lowerMime == "application/xml" -> TextPreview(path)
+                        lowerMime?.startsWith("application/") == true ->
+                            UnsupportedPreview(path = path)
                         else -> AsyncImage(
                             model = ImageRequest.Builder(LocalContext.current)
                                 .data(File(path))
@@ -212,6 +229,15 @@ fun MediaPreviewDialog(
                     )
                 ) {
                     Column(Modifier.padding(14.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            InfoBadge(previewKindLabel(kind))
+                            blurScore?.let { InfoBadge("تیزی: ${it.roundToInt().toPersianDigits()}") }
+                        }
+                        Spacer(Modifier.size(6.dp))
                         Text(
                             name,
                             fontWeight = FontWeight.Medium,
@@ -261,6 +287,54 @@ fun MediaPreviewDialog(
                                 lineHeight = 18.sp
                             )
                         }
+                        if (onFindSimilar != null) {
+                            TextButton(onClick = onFindSimilar) {
+                                Text("پیدا کردن مشابه", fontSize = 11.sp)
+                            }
+                        }
+                        similar?.let { result ->
+                            when {
+                                result.loading -> Text(
+                                    "در حال جست‌وجوی مشابه…",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                result.message != null -> Text(
+                                    result.message,
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                result.items.isNotEmpty() -> {
+                                    Text("مشابه‌ها در ایندکس:", fontSize = 11.sp)
+                                    Spacer(Modifier.size(4.dp))
+                                    LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        items(result.items, key = { it.path }) { item ->
+                                            Column(
+                                                modifier = Modifier
+                                                    .width(72.dp)
+                                                    .clickable(enabled = onOpenSimilar != null) {
+                                                        onOpenSimilar?.invoke(item)
+                                                    },
+                                                horizontalAlignment = Alignment.CenterHorizontally
+                                            ) {
+                                                MediaThumb(
+                                                    path = item.path,
+                                                    mimeType = item.mimeType,
+                                                    modifier = Modifier.size(72.dp),
+                                                    corner = 8.dp
+                                                )
+                                                Text(
+                                                    "${item.percent.toPersianDigits()}٪",
+                                                    fontSize = 9.sp
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         if (onTrash != null) {
                             Spacer(Modifier.size(10.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -271,6 +345,65 @@ fun MediaPreviewDialog(
                 }
             }
         }
+    }
+}
+
+private fun previewKindLabel(kind: String?): String = when (kind) {
+    "PHOTO" -> "عکس"
+    "VIDEO" -> "ویدیو"
+    "AUDIO" -> "صدا"
+    "DOCUMENT" -> "سند"
+    "ARCHIVE" -> "آرشیو"
+    "APK" -> "APK"
+    else -> "فایل"
+}
+
+@Composable
+private fun InfoBadge(text: String) {
+    Text(
+        text,
+        fontSize = 10.sp,
+        color = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.secondaryContainer)
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+    )
+}
+
+/** Documents like docx have no in-app preview; offer the system viewer. */
+@Composable
+private fun UnsupportedPreview(path: String) {
+    val context = LocalContext.current
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("📄", fontSize = 56.sp)
+        Spacer(Modifier.size(10.dp))
+        Text(
+            "پیش‌نمایش این نوع فایل داخل برنامه نیست.",
+            color = Color.White,
+            fontSize = 13.sp,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.size(12.dp))
+        OutlinedButton(
+            onClick = {
+                runCatching {
+                    val uri = androidx.core.content.FileProvider.getUriForFile(
+                        context,
+                        "${context.packageName}.fileprovider",
+                        File(path)
+                    )
+                    val intent = Intent(Intent.ACTION_VIEW)
+                        .setDataAndType(uri, "*/*")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    context.startActivity(intent)
+                }
+            }
+        ) { Text("باز کردن با برنامهٔ دیگر", fontSize = 12.sp) }
     }
 }
 

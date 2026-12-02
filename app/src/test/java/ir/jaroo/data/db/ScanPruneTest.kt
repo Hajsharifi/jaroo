@@ -8,6 +8,7 @@ import ir.jaroo.data.db.entity.ScanSession
 import ir.jaroo.data.db.entity.ScannedFile
 import ir.jaroo.data.repo.FileRepository
 import ir.jaroo.data.repo.ScanRepository
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -97,6 +98,21 @@ class ScanPruneTest {
 
         assertEquals(1, db.emptyFolderDao().countBySession(second))
         assertEquals(0, db.emptyFolderDao().countBySession(first))
+    }
+
+    @Test
+    fun keepsTenSessionRowsButOnlyTwoFileSets() = runBlocking {
+        val scans = ScanRepository(db)
+        val files = FileRepository(db)
+        val ids = (1..12).map { scans.createSession(ScanSession(startedAt = it.toLong())) }
+        ids.forEach { files.insertFile(file(it, "/a.jpg")) }
+
+        scans.pruneSessions(ids.last(), keepSessions = 10, keepFileRows = 2)
+
+        assertEquals(10, scans.getAllSessions().first().size)
+        assertEquals(2, ids.count { files.getAllFilesBySession(it).isNotEmpty() })
+        assertTrue(files.getAllFilesBySession(ids[10]).isNotEmpty())
+        assertTrue(files.getAllFilesBySession(ids[11]).isNotEmpty())
     }
 
     private fun file(sessionId: Long, path: String) = ScannedFile(

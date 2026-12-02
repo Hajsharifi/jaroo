@@ -86,7 +86,7 @@ class TrashViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _state.value = _state.value.copy(busy = true, showEmptyConfirmation = false)
             val result = withContext(Dispatchers.IO) { trashManager.empty() }
-            StorageWidgetProvider.updateAll(getApplication())
+            StorageWidgetProvider.updateAll(getApplication<Application>())
             _state.value = _state.value.copy(
                 busy = false,
                 message = "${result.purged} فایل پاک شد"

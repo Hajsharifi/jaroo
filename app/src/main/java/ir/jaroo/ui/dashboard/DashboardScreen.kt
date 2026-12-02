@@ -9,10 +9,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -61,6 +63,7 @@ fun DashboardScreen(
         item { HeaderBlock(state) }
         item { StorageCard(state, onScan = { vm.startScan() }) }
         item { FilesEntryCard(onClick = onNavigateToFiles) }
+        item { TrendCard(state.trend) }
         if (state.categories.isEmpty()) {
             item { EmptyState(state.hasCompletedScan) }
         } else {
@@ -254,6 +257,49 @@ private fun etaSuffix(etaSeconds: Long?): String {
         " — حدود ${etaSeconds.toPersianDigits()} ثانیه"
     } else {
         " — حدود ${(etaSeconds / 60L).toPersianDigits()} دقیقه"
+    }
+}
+
+@Composable
+private fun TrendCard(trend: List<TrendPoint>) {
+    if (trend.size < 2) return
+    val max = trend.maxOf { it.bytes }.coerceAtLeast(1L)
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text("روند اسکن‌ها", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            Text(
+                "حجم اسکن‌شده در ${trend.size.toPersianDigits()} اسکن آخر",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.size(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                trend.forEach { point ->
+                    val barHeight = (8f + 40f * (point.bytes.toFloat() / max)).dp
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(barHeight)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.75f))
+                    )
+                }
+            }
+            Spacer(Modifier.size(6.dp))
+            Text(
+                "آخرین اسکن: ${trend.last().bytes.formatBytesPrecise()}",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 

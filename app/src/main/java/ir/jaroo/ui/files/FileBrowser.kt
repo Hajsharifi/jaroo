@@ -2,6 +2,7 @@ package ir.jaroo.ui.files
 
 import ir.jaroo.data.db.entity.ScannedFile
 import ir.jaroo.scan.FileKind
+import ir.jaroo.util.normalizePersian
 
 enum class FileSort { SIZE, DATE, NAME }
 
@@ -32,10 +33,10 @@ object FileBrowser {
         query: String,
         folder: String?
     ): List<ScannedFile> {
-        val needle = query.trim()
+        val needle = normalizePersian(query)
         return files.filter { file ->
             (kind == null || file.kind == kind.name) &&
-                (needle.isEmpty() || file.name.contains(needle, ignoreCase = true)) &&
+                (needle.isEmpty() || normalizePersian(file.name).contains(needle)) &&
                 (folder == null || file.path.substringBeforeLast('/', "") == folder)
         }
     }

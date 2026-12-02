@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -47,6 +48,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             val storage = withContext(Dispatchers.IO) { statsProvider.read() }
             val latest = withContext(Dispatchers.IO) { scanRepo.getLatestSession() }
+            val sessions = withContext(Dispatchers.IO) { scanRepo.getAllSessions().first() }
             val freed = withContext(Dispatchers.IO) { trashRepo.sumPurgedSize() }
             val pending = withContext(Dispatchers.IO) { trashRepo.sumActiveSize() }
 
@@ -75,7 +77,10 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 scanning = previous.progress
                     ?.let { !it.paused && it.overallPercent < 100f }
                     ?: (latest != null && !latest.isCompleted && !latest.isCancelled)
-            ).copy(progress = previous.progress)
+            ).copy(
+                progress = previous.progress,
+                trend = StorageTrend.build(sessions)
+            )
         }
     }
 

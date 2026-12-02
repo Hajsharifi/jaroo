@@ -51,6 +51,13 @@ data class CategoryUiState(
     val visibleFiles: List<ScannedFile>
         get() = kindFilter?.let { kind -> files.filter { it.kind == kind.name } } ?: files
 
+    /** Suggestions that are actually on screen with the current kind filter. */
+    val visibleSuggestedCount: Int
+        get() {
+            val visibleIds = visibleFiles.mapTo(mutableSetOf()) { it.id }
+            return suggestedDeleteIds.count { it in visibleIds }
+        }
+
     /** Categories that benefit from a one-by-one swipe review. */
     val isReviewable: Boolean
         get() = tag == FileCategory.DUPLICATE_EXACT.name ||

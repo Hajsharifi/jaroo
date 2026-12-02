@@ -113,6 +113,7 @@ class ScanService : Service() {
                 val tagConfig = TagConfig(
                     screenshotMaxAgeDays = settings.screenshotMaxAgeDays.first(),
                     downloadMaxAgeDays = settings.downloadMaxAgeDays.first(),
+                    archiveMaxAgeDays = settings.archiveMaxAgeDays.first(),
                     largeFileBytes = settings.largeFileThreshold.first(),
                     blurThreshold = settings.blurThreshold.first().toDouble()
                 )
@@ -141,7 +142,13 @@ class ScanService : Service() {
                 if (result.completed) {
                     // Keep the current and the previous session; older ones only
                     // duplicate rows and make every query slower.
-                    runCatching { scanRepo.pruneSessionsBefore(sessionId - 1) }
+                    runCatching {
+                        scanRepo.pruneSessions(
+                            currentSessionId = sessionId,
+                            keepSessions = 10,
+                            keepFileRows = 2
+                        )
+                    }
                 }
 
                 if (cancelled.get() || pausedForBattery.get()) {

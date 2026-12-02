@@ -28,7 +28,8 @@ data class DashboardState(
     val categories: List<CategorySummary> = emptyList(),
     val hasCompletedScan: Boolean = false,
     val scanning: Boolean = false,
-    val progress: ScanProgress? = null
+    val progress: ScanProgress? = null,
+    val trend: List<TrendPoint> = emptyList()
 )
 
 /** Builds dashboard state from raw inputs. Pure so it is easy to test. */
