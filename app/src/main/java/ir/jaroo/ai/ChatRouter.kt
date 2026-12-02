@@ -6,6 +6,7 @@ sealed interface RoutedQuestion {
     data class Category(val tag: String) : RoutedQuestion
     data object SafeToDelete : RoutedQuestion
     data object TrashStatus : RoutedQuestion
+    data object Report : RoutedQuestion
     data object Fallback : RoutedQuestion
 }
 
@@ -30,6 +31,10 @@ object ChatRouter {
         if (q.isEmpty()) return RoutedQuestion.Fallback
 
         if (q.contains("سبد") || q.contains("trash")) return RoutedQuestion.TrashStatus
+
+        if (q.contains("گزارش") || q.contains("هفتگی") || q.contains("روند")) {
+            return RoutedQuestion.Report
+        }
 
         if (q.contains("بدون ریسک") || q.contains("بدون خطر") || q.contains("مطمئن") ||
             q.contains("امن") || q.contains("چه چیزی رو می‌تونم") || q.contains("چه چیزی را می‌توانم")

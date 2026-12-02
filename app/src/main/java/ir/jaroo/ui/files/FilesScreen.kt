@@ -119,6 +119,11 @@ fun FilesScreen(onBack: () -> Unit = {}) {
             sizeBytes = file.sizeBytes,
             mimeType = file.mimeType,
             subtitle = file.path,
+            kind = file.kind,
+            width = file.width,
+            height = file.height,
+            durationMs = file.durationMs,
+            modifiedEpochMs = file.lastModifiedEpochMs,
             onDismiss = { preview = null },
             onTrash = {
                 vm.trash(file)

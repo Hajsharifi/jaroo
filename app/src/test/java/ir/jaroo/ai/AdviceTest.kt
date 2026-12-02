@@ -44,6 +44,19 @@ class AdviceTest {
     }
 
     @Test
+    fun routesReportQuestion() {
+        assertEquals(RoutedQuestion.Report, ChatRouter.route("گزارش حافظه بده"))
+    }
+
+    @Test
+    fun reportIncludesTrashAndTopCategory() {
+        val answer = AnswerComposer.compose("گزارش حافظه بده", summary())
+        assertTrue(answer.contains("گزارش حافظه"))
+        assertTrue(answer.contains("سبد"))
+        assertTrue(answer.contains("ویدیوهای بزرگ"))
+    }
+
+    @Test
     fun routesSafeQuestion() {
         assertEquals(
             RoutedQuestion.SafeToDelete,

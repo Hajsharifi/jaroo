@@ -219,6 +219,8 @@ fun SearchScreen(
             sizeBytes = result.item.sizeBytes,
             mimeType = result.item.mimeType,
             subtitle = "شباهت ${result.percent.toPersianDigits()}٪",
+            kind = result.item.kind,
+            modifiedEpochMs = result.item.modifiedEpochMs,
             onDismiss = { preview = null },
             onTrash = {
                 vm.moveToTrash(result)

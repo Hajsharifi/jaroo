@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import ir.jaroo.ai.AnswerComposer
 import ir.jaroo.ai.ChatIntent
+import ir.jaroo.ai.CleanupIntent
 import ir.jaroo.ai.ChatMode
 import ir.jaroo.ai.ChatPromptBuilder
 import ir.jaroo.ai.ChatRepository
@@ -21,6 +22,8 @@ import ir.jaroo.ai.ScanContextBuilder
 import ir.jaroo.ai.ScanSummary
 import ir.jaroo.ai.tools.StorageToolSet
 import ir.jaroo.ai.tools.StorageTools
+import ir.jaroo.ui.category.CleanupPlan
+import ir.jaroo.ui.category.CleanupPlanner
 import com.google.ai.edge.litertlm.tool
 import ir.jaroo.data.db.JarooDatabase
 import ir.jaroo.data.repo.FileRepository
@@ -28,7 +31,12 @@ import ir.jaroo.data.repo.ScanRepository
 import ir.jaroo.data.repo.SettingsRepository
 import ir.jaroo.data.repo.TrashRepository
 import ir.jaroo.di.DatabaseModule
+import ir.jaroo.scan.DuplicateReconciler
+import ir.jaroo.trash.AndroidMediaStoreNotifier
+import ir.jaroo.trash.TrashManager
 import ir.jaroo.util.ImageUtil
+import ir.jaroo.util.formatBytesPrecise
+import ir.jaroo.util.toPersianDigits
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -75,7 +83,9 @@ data class ChatUiState(
     val preparingImage: Boolean = false,
     val showParams: Boolean = false,
     val params: ChatParams = ChatParams(),
-    val error: String? = null
+    val error: String? = null,
+    val pendingPlan: CleanupPlan? = null,
+    val planBusy: Boolean = false
 )
 
 class ChatViewModel(application: Application) : AndroidViewModel(application) {
@@ -85,6 +95,17 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val store by lazy { ModelStore(File(application.filesDir, "models"), settings) }
     private val chatRepo by lazy { ChatRepository(db) }
     private val engine: LlmEngine by lazy { EngineProvider.engine }
+    private val fileRepo by lazy { FileRepository(db) }
+    private val scanRepo by lazy { ScanRepository(db) }
+    private val trashRepo by lazy { TrashRepository(db) }
+    private val duplicateReconciler by lazy { DuplicateReconciler(fileRepo, scanRepo) }
+    private val trashManager by lazy {
+        TrashManager(
+            trashRoot = TrashManager.rootFor(getApplication<Application>()),
+            repository = trashRepo,
+            notifier = AndroidMediaStoreNotifier(getApplication<Application>())
+        )
+    }
     private val contextBuilder by lazy {
         ScanContextBuilder(
             fileRepository = FileRepository(db),
@@ -203,6 +224,17 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun send() {
         val question = _state.value.input.trim()
         if (question.isEmpty() || _state.value.streaming) return
+
+        if (CleanupIntent.matches(question)) {
+            _state.value = _state.value.copy(
+                messages = _state.value.messages + ChatEntry(ChatEntry.Role.USER, question),
+                input = "",
+                error = null
+            )
+            viewModelScope.launch { runCatching { chatRepo.add("user", question) } }
+            proposeCleanup()
+            return
+        }
 
         val history = _state.value.messages.filter { it.text.isNotBlank() && !it.pending }
         val image = _state.value.pendingImage
@@ -359,6 +391,77 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun askSuggestion(text: String) {
         _state.value = _state.value.copy(input = text)
         send()
+    }
+
+    /**
+     * Offers the safe part of a cleanup as a plan. Only the extra duplicate
+     * copies are included; the plan is never executed until the user confirms.
+     */
+    private fun proposeCleanup() {
+        viewModelScope.launch {
+            val session = withContext(Dispatchers.IO) { scanRepo.getLatestSession() }
+            if (session == null) {
+                addAssistant("اول از داشبورد یک اسکن اجرا کن تا بتوانم طرح پاک‌سازی بسازم.")
+                return@launch
+            }
+            val files = withContext(Dispatchers.IO) { fileRepo.getAllFilesBySession(session.id) }
+            val plan = withContext(Dispatchers.Default) { CleanupPlanner.build(files) }
+            if (plan.isEmpty) {
+                addAssistant("در اسکن آخر نسخهٔ تکراری‌ای پیدا نشد که بتوانم پیشنهاد حذف بدهم.")
+                return@launch
+            }
+            addAssistant(
+                "این طرح فقط نسخه‌های اضافی تکراری‌ها را پیشنهاد می‌کند؛ از هر گروه یک " +
+                    "نسخه می‌ماند. ${plan.groups.toPersianDigits()} گروه، " +
+                    "${plan.count.toPersianDigits()} فایل، " +
+                    "${plan.bytes.formatBytesPrecise()}. تا دکمهٔ تأیید را نزنی هیچ فایلی " +
+                    "جابه‌جا نمی‌شود."
+            )
+            _state.value = _state.value.copy(pendingPlan = plan)
+        }
+    }
+
+    fun confirmPlan() {
+        val plan = _state.value.pendingPlan ?: return
+        if (_state.value.planBusy) return
+        viewModelScope.launch {
+            _state.value = _state.value.copy(planBusy = true)
+            val session = withContext(Dispatchers.IO) { scanRepo.getLatestSession() }
+            val files = withContext(Dispatchers.IO) {
+                session?.let { fileRepo.getAllFilesBySession(it.id) }.orEmpty()
+            }
+            val selected = files.filter { it.id in plan.ids }
+            val result = withContext(Dispatchers.IO) { trashManager.moveToTrash(selected) }
+            session?.let { current ->
+                withContext(Dispatchers.IO) { duplicateReconciler.reconcile(current.id) }
+            }
+            addAssistant(
+                if (result.moved > 0) {
+                    "${result.moved.toPersianDigits()} فایل به سبد منتقل شد. برای آزادسازی " +
+                        "فضا، سبد را با تأیید خودت خالی کن."
+                } else {
+                    "انتقال به سبد ممکن نشد؛ شاید فایل‌ها از قبل جابه‌جا شده‌اند."
+                }
+            )
+            _state.value = _state.value.copy(pendingPlan = null, planBusy = false)
+        }
+    }
+
+    fun cancelPlan() {
+        _state.value = _state.value.copy(pendingPlan = null)
+    }
+
+    private fun addAssistant(
+        text: String,
+        source: ChatEntry.Source = ChatEntry.Source.RULE
+    ) {
+        _state.value = _state.value.copy(
+            messages = _state.value.messages + ChatEntry(
+                role = ChatEntry.Role.ASSISTANT,
+                text = text,
+                source = source
+            )
+        )
     }
 
     /** Saves only real model answers: rule-based text must not teach the model its own limits. */

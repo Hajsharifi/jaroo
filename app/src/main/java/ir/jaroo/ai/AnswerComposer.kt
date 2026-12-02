@@ -17,6 +17,7 @@ object AnswerComposer {
         return when (val route = ChatRouter.route(question)) {
             RoutedQuestion.BiggestSpace -> biggest(summary)
             RoutedQuestion.TrashStatus -> trash(summary)
+            RoutedQuestion.Report -> report(summary)
             RoutedQuestion.SafeToDelete -> safe(summary)
             is RoutedQuestion.Category -> category(summary, route.tag)
             RoutedQuestion.Fallback -> fallback(summary)
@@ -72,6 +73,34 @@ object AnswerComposer {
         return "در سبد بازیافت ${summary.trashBytes.formatBytesPrecise()} فایل منتظر تصمیم توست و " +
             "${summary.freedBytes.formatBytesPrecise()} فضا تا امروز واقعاً آزاد شده است. " +
             "انتقال به سبد فضا آزاد نمی‌کند؛ برای آزادسازی، سبد را خالی کن (با تأیید خودت)."
+    }
+
+    private fun report(summary: ScanSummary): String {
+        val top = summary.facts.sortedByDescending { it.bytes }.take(3)
+        return buildString {
+            appendLine("گزارش حافظه بر اساس آخرین اسکن:")
+            appendLine(
+                "• ${summary.totalFiles.toPersianDigits()} فایل با مجموع " +
+                    "${summary.totalBytes.formatBytesPrecise()}"
+            )
+            appendLine(
+                "• در سبد: ${summary.trashBytes.formatBytesPrecise()} · " +
+                    "آزادشده تا امروز: ${summary.freedBytes.formatBytesPrecise()}"
+            )
+            if (top.isNotEmpty()) {
+                appendLine("بیشترین حجم:")
+                top.forEach {
+                    appendLine(
+                        "• ${it.title}: ${it.count.toPersianDigits()} فایل، " +
+                            "${it.bytes.formatBytesPrecise()}"
+                    )
+                }
+            }
+            append(
+                "برای تغییرها نسبت به اسکن قبلی، در صفحهٔ «فایل‌ها» حالت «تغییرها» را ببین. " +
+                    "روند هفتگی واقعی نیست، چون فقط دو اسکن آخر نگه داشته می‌شود."
+            )
+        }
     }
 
     private fun fallback(summary: ScanSummary): String {

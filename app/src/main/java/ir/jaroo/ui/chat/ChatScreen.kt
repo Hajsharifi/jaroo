@@ -46,16 +46,18 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import android.speech.tts.TextToSpeech
 import androidx.compose.material3.FilterChip
 import ir.jaroo.ai.ChatMode
+import ir.jaroo.util.formatBytesPrecise
 import ir.jaroo.util.toPersianDigits
 import java.util.Locale
 import kotlin.math.roundToInt
 
 private val suggestions = listOf(
-    "یه ایمیل کاری کوتاه برام بنویس",
-    "یه جوک بگو",
+    "گزارش حافظه",
+    "نسخه‌های تکراری را مرتب کن",
     "چی بیشترین فضا رو گرفته؟",
-    "عکس‌های تکراری چقدر فضا می‌گیرند؟",
-    "یه طرح پاک‌سازی بده"
+    "سبد چطور است؟",
+    "یه ایمیل کاری کوتاه برام بنویس",
+    "یه جوک بگو"
 )
 
 @Composable
@@ -174,7 +176,7 @@ fun ChatScreen(onOpenLab: () -> Unit = {}) {
             }
         }
 
-        if (state.messages.size <= 1) {
+        if (!state.streaming) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -182,7 +184,7 @@ fun ChatScreen(onOpenLab: () -> Unit = {}) {
                     .padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                suggestions.take(3).forEach { text ->
+                suggestions.forEach { text ->
                     SuggestionChip(text) { vm.askSuggestion(text) }
                 }
             }
@@ -202,6 +204,47 @@ fun ChatScreen(onOpenLab: () -> Unit = {}) {
                 )
                 Text("تصویر پیوست شد", fontSize = 11.sp, modifier = Modifier.weight(1f))
                 TextButton(onClick = vm::clearImage) { Text("حذف", fontSize = 11.sp) }
+            }
+        }
+
+        state.pendingPlan?.let { plan ->
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer
+                )
+            ) {
+                Column(Modifier.padding(12.dp)) {
+                    Text(
+                        "طرح پاک‌سازی آماده است",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
+                    Text(
+                        "${plan.groups.toPersianDigits()} گروه · " +
+                            "${plan.count.toPersianDigits()} فایل · " +
+                            plan.bytes.formatBytesPrecise(),
+                        fontSize = 11.sp
+                    )
+                    Spacer(Modifier.size(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = vm::confirmPlan,
+                            enabled = !state.planBusy
+                        ) {
+                            Text(
+                                if (state.planBusy) "…" else "انتقال به سبد",
+                                fontSize = 12.sp
+                            )
+                        }
+                        TextButton(
+                            onClick = vm::cancelPlan,
+                            enabled = !state.planBusy
+                        ) { Text("انصراف", fontSize = 12.sp) }
+                    }
+                }
             }
         }
 

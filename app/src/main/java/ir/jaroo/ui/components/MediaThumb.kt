@@ -21,6 +21,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +42,8 @@ import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.decode.VideoFrameDecoder
 import coil.request.ImageRequest
+import ir.jaroo.ai.FileExplainInput
+import ir.jaroo.ai.FileExplainer
 import ir.jaroo.util.formatBytesPrecise
 import java.io.File
 
@@ -126,6 +132,11 @@ fun MediaPreviewDialog(
     sizeBytes: Long,
     mimeType: String?,
     subtitle: String? = null,
+    kind: String? = null,
+    width: Int? = null,
+    height: Int? = null,
+    durationMs: Long? = null,
+    modifiedEpochMs: Long? = null,
     onDismiss: () -> Unit,
     onTrash: (() -> Unit)? = null
 ) {
@@ -222,6 +233,32 @@ fun MediaPreviewDialog(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        var showExplanation by remember(name) { mutableStateOf(false) }
+                        TextButton(
+                            onClick = { showExplanation = !showExplanation }
+                        ) {
+                            Text(
+                                if (showExplanation) "بستن توضیح" else "توضیح بده",
+                                fontSize = 11.sp
+                            )
+                        }
+                        if (showExplanation) {
+                            Text(
+                                FileExplainer.explain(
+                                    FileExplainInput(
+                                        name = name,
+                                        kind = kind,
+                                        sizeBytes = sizeBytes,
+                                        width = width,
+                                        height = height,
+                                        durationMs = durationMs,
+                                        lastModifiedEpochMs = modifiedEpochMs
+                                    )
+                                ),
+                                fontSize = 11.sp,
+                                lineHeight = 18.sp
                             )
                         }
                         if (onTrash != null) {
