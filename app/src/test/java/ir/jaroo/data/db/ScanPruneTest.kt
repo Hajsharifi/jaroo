@@ -3,6 +3,7 @@ package ir.jaroo.data.db
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import ir.jaroo.data.db.entity.DuplicateGroup
+import ir.jaroo.data.db.entity.EmptyFolder
 import ir.jaroo.data.db.entity.ScanSession
 import ir.jaroo.data.db.entity.ScannedFile
 import ir.jaroo.data.repo.FileRepository
@@ -81,6 +82,21 @@ class ScanPruneTest {
 
         assertNotNull(scans.getSessionById(only))
         assertEquals(1, files.getAllFilesBySession(only).size)
+    }
+
+
+    @Test
+    fun pruningRemovesEmptyFoldersOfOldSessions() = runBlocking {
+        val scans = ScanRepository(db)
+        val first = scans.createSession(ScanSession(startedAt = 1))
+        val second = scans.createSession(ScanSession(startedAt = 2))
+        db.emptyFolderDao().insert(EmptyFolder(path = "/old", name = "old", scanSessionId = first))
+        db.emptyFolderDao().insert(EmptyFolder(path = "/new", name = "new", scanSessionId = second))
+
+        scans.pruneSessionsBefore(second)
+
+        assertEquals(1, db.emptyFolderDao().countBySession(second))
+        assertEquals(0, db.emptyFolderDao().countBySession(first))
     }
 
     private fun file(sessionId: Long, path: String) = ScannedFile(

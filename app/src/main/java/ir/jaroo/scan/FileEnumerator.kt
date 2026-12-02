@@ -96,4 +96,52 @@ class FileEnumerator(private val config: ScanConfig) {
         if (!config.includeHidden && file.isHidden) return false
         return file.canRead()
     }
+
+    /**
+     * Directories that contain no file at all, hidden files included.
+     *
+     * Only the topmost empty directory of a branch is returned: if `a/b` is
+     * empty, `a` is empty too, and deleting `a` removes `b` with it. Protected,
+     * hidden, and unreadable directories count as content, so the scanner never
+     * offers to delete something it refused to inspect.
+     */
+    fun emptyDirectories(): List<File> {
+        val root = File(config.rootPath)
+        if (!root.isDirectory) return emptyList()
+
+        val candidates = mutableListOf<File>()
+        val visited = mutableSetOf<String>()
+
+        fun walk(dir: File): Boolean {
+            val key = runCatching { dir.canonicalPath }.getOrDefault(dir.absolutePath)
+            if (!visited.add(key)) return true
+            val children = dir.listFiles() ?: return true
+
+            var hasContent = false
+            for (child in children) {
+                if (child.isDirectory) {
+                    val skipped = config.isProtectedDirectory(child.absolutePath) ||
+                        (!config.includeHidden && child.isHidden)
+                    if (skipped) {
+                        hasContent = true
+                    } else if (walk(child)) {
+                        hasContent = true
+                    }
+                } else {
+                    hasContent = true
+                }
+            }
+
+            if (!hasContent && dir.absolutePath != root.absolutePath) candidates += dir
+            return hasContent
+        }
+
+        walk(root)
+
+        val candidatePaths = candidates.mapTo(mutableSetOf()) { it.absolutePath }
+        return candidates.filter { dir ->
+            val parent = dir.parentFile ?: return@filter true
+            parent.absolutePath !in candidatePaths
+        }
+    }
 }

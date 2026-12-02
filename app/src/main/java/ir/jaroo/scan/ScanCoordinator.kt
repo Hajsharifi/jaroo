@@ -17,6 +17,7 @@ import ir.jaroo.scan.detect.AndroidImageHashProvider
 import ir.jaroo.scan.detect.NearDuplicateDetector
 import ir.jaroo.scan.detect.TagConfig
 import ir.jaroo.scan.metadata.FileMeta
+import ir.jaroo.data.repo.EmptyFolderRepository
 import ir.jaroo.scan.metadata.MediaMetadataReader
 import java.io.File
 
@@ -41,6 +42,7 @@ class ScanCoordinator(
     private val metadataReader: MediaMetadataReader,
     private val hasher: FileHasherWrapper = DefaultFileHasherWrapper,
     private val imageHashes: ImageHashProvider = AndroidImageHashProvider,
+    private val emptyFolderRepository: EmptyFolderRepository? = null,
     private val clock: () -> Long = System::currentTimeMillis,
     private val isCancelled: () -> Boolean = { false },
     private val progressEvery: Int = 25
@@ -199,9 +201,20 @@ class ScanCoordinator(
 
         // Mark files that no longer exist on disk. Never on a cancelled or
         // paused pass: the files it did not reach are not missing.
+        if (isCancelled()) cancelled = true
+
         if (!cancelled) {
             val missingIds = existing.filterKeys { it !in seenPaths }.values.map { it.id }
             missingIds.forEach { fileRepository.markFileDeleted(it, clock()) }
+        }
+
+        if (!cancelled) {
+            runCatching {
+                emptyFolderRepository?.replaceForSession(
+                    sessionId = sessionId,
+                    paths = enumerator.emptyDirectories().map { it.absolutePath }
+                )
+            }
         }
 
         // Replace duplicate groups for this session.

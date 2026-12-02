@@ -101,4 +101,39 @@ class FileEnumeratorTest {
         val cfg = ScanConfig(rootPath = "${tmp.root.absolutePath}/does-not-exist")
         assertTrue(FileEnumerator(cfg).enumerate().toList().isEmpty())
     }
+
+    @Test
+    fun reportsOnlyTheTopmostEmptyDirectory() {
+        File(tmp.root, "a/b/c").mkdirs()
+
+        val names = FileEnumerator(config()).emptyDirectories().map { it.name }
+
+        assertEquals(listOf("a"), names)
+    }
+
+    @Test
+    fun hiddenContentMakesADirectoryNonEmpty() {
+        File(tmp.root, "keep").mkdirs()
+        File(tmp.root, "keep/.nomedia").writeBytes(ByteArray(1))
+
+        assertTrue(FileEnumerator(config()).emptyDirectories().isEmpty())
+    }
+
+    @Test
+    fun protectedDirectoriesAreNeverReported() {
+        File(tmp.root, "Android/data/com.x/cache").mkdirs()
+
+        assertTrue(FileEnumerator(config()).emptyDirectories().isEmpty())
+    }
+
+    @Test
+    fun reportsAnEmptyChildOfANonEmptyParent() {
+        write(1000, "parent/file.jpg")
+        File(tmp.root, "parent/empty").mkdirs()
+
+        val names = FileEnumerator(config()).emptyDirectories().map { it.name }
+
+        assertEquals(listOf("empty"), names)
+    }
+
 }

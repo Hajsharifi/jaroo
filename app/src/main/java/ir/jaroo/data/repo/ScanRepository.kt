@@ -48,6 +48,7 @@ class ScanRepository constructor(
         database.withTransaction {
             database.fileDao().deleteOldSessions(cutoffId)
             duplicateGroupDao.deleteOlderThan(cutoffId)
+            database.emptyFolderDao().deleteBefore(cutoffId)
             sessionDao.deleteBefore(cutoffId)
         }
     }

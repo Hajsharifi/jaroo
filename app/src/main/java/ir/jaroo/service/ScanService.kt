@@ -10,6 +10,7 @@ import android.os.IBinder
 import android.provider.MediaStore
 import ir.jaroo.data.db.JarooDatabase
 import ir.jaroo.data.db.entity.ScanSession
+import ir.jaroo.data.repo.EmptyFolderRepository
 import ir.jaroo.data.repo.FileRepository
 import ir.jaroo.data.repo.ScanRepository
 import ir.jaroo.data.repo.SettingsRepository
@@ -124,6 +125,7 @@ class ScanService : Service() {
                     scanRepository = scanRepo,
                     metadataReader = AndroidMediaMetadataReader(),
                     hasher = DefaultFileHasherWrapper,
+                    emptyFolderRepository = EmptyFolderRepository(db),
                     isCancelled = { cancelled.get() || batteryWantsPause() }
                 )
 

@@ -4,6 +4,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import ir.jaroo.data.db.JarooDatabase
 import ir.jaroo.data.db.entity.ScanSession
+import ir.jaroo.data.repo.EmptyFolderRepository
 import ir.jaroo.data.repo.FileRepository
 import ir.jaroo.data.repo.ScanRepository
 import ir.jaroo.scan.detect.DefaultFileHasherWrapper
@@ -85,6 +86,7 @@ class ScanCoordinatorTest {
         imageHashes: ir.jaroo.scan.detect.ImageHashProvider =
             ir.jaroo.scan.detect.AndroidImageHashProvider,
         metadataReader: MediaMetadataReader = FakeMetadataReader(),
+        emptyFolders: EmptyFolderRepository? = null,
         cancelled: () -> Boolean = { false },
         clock: () -> Long = System::currentTimeMillis
     ) = ScanCoordinator(
@@ -96,11 +98,38 @@ class ScanCoordinatorTest {
         metadataReader = metadataReader,
         hasher = hasher,
         imageHashes = imageHashes,
+        emptyFolderRepository = emptyFolders,
         clock = clock,
         isCancelled = cancelled,
         progressEvery = 1
     )
 
+
+
+    @Test
+    fun completeScanPersistsEmptyFolders() = runBlocking {
+        write("DCIM/a.jpg", seed = 1)
+        File(tmp.root, "empty/nested").mkdirs()
+        val folders = EmptyFolderRepository(db)
+
+        coordinator(emptyFolders = folders).scan(sessionId)
+
+        val saved = folders.getBySession(sessionId)
+        assertEquals(1, saved.size)
+        assertEquals(File(tmp.root, "empty").absolutePath, saved.single().path)
+    }
+
+    @Test
+    fun cancelledScanKeepsThePreviousEmptyFolderList() = runBlocking {
+        File(tmp.root, "first").mkdirs()
+        val folders = EmptyFolderRepository(db)
+        coordinator(emptyFolders = folders).scan(sessionId)
+
+        File(tmp.root, "second").mkdirs()
+        coordinator(emptyFolders = folders, cancelled = { true }).scan(sessionId)
+
+        assertEquals(listOf("first"), folders.getBySession(sessionId).map { it.name })
+    }
 
     @Test
     fun scanStoresKindForDocumentsArchivesAndPhotos() = runBlocking {
