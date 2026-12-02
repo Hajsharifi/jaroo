@@ -3,6 +3,7 @@ package ir.jaroo
 import android.app.Application
 import android.util.Log
 import ir.jaroo.trash.TrashManager
+import ir.jaroo.widget.StorageWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -13,6 +14,7 @@ class JarooApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        StorageWidgetProvider.updateAll(this)
 
         // Finish or undo any trash move/restore/purge that a crash interrupted,
         // before the user sees a list that disagrees with the disk. Off the main

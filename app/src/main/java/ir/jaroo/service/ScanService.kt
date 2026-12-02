@@ -28,6 +28,7 @@ import ir.jaroo.scan.detect.DefaultFileHasherWrapper
 import ir.jaroo.scan.detect.TagConfig
 import ir.jaroo.scan.metadata.AndroidMediaMetadataReader
 import ir.jaroo.util.hasAllFilesAccess
+import ir.jaroo.widget.StorageWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -229,6 +230,7 @@ class ScanService : Service() {
     }
 
     private fun finish(filesSeen: Int, bytesScanned: Long, error: String?) {
+        StorageWidgetProvider.updateAll(this)
         val manager = getSystemService(NotificationManager::class.java)
         manager?.notify(
             ScanNotifications.NOTIFICATION_ID + 1,
