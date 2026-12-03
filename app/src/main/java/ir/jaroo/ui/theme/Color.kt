@@ -34,7 +34,14 @@ val LightColorScheme = lightColorScheme(
     inverseSurface = Color(0xFF1E293B),
     inverseOnSurface = Color(0xFFF8FAFC),
     inversePrimary = Color(0xFFA5B4FC),
-    surfaceTint = Color(0xFF4F46E5)
+    surfaceTint = Color(0xFF4F46E5),
+    surfaceBright = Color(0xFFFFFFFF),
+    surfaceDim = Color(0xFFE2E8F0),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF8FAFC),
+    surfaceContainer = Color(0xFFF1F5F9),
+    surfaceContainerHigh = Color(0xFFE8EEF6),
+    surfaceContainerHighest = Color(0xFFE2E8F0)
 )
 
 /** Deep navy background with soft indigo/teal accents. */
@@ -67,9 +74,21 @@ val DarkColorScheme = darkColorScheme(
     inverseSurface = Color(0xFFE2E8F0),
     inverseOnSurface = Color(0xFF0B1120),
     inversePrimary = Color(0xFF4F46E5),
-    surfaceTint = Color(0xFFA5B4FC)
+    surfaceTint = Color(0xFFA5B4FC),
+    surfaceBright = Color(0xFF1E293B),
+    surfaceDim = Color(0xFF0B1120),
+    surfaceContainerLowest = Color(0xFF070B14),
+    surfaceContainerLow = Color(0xFF0F172A),
+    surfaceContainer = Color(0xFF151F33),
+    surfaceContainerHigh = Color(0xFF1B2740),
+    surfaceContainerHighest = Color(0xFF22304D)
 )
 
 /** Gradient stops used by the storage ring and hero cards. */
-val StorageGradient = listOf(Color(0xFF4F46E5), Color(0xFF0D9488))
+val StorageGradient = listOf(
+    Color(0xFF4F46E5),
+    Color(0xFF7C3AED),
+    Color(0xFF0D9488)
+)
 val StorageGradientWarm = listOf(Color(0xFFF59E0B), Color(0xFFEF4444))
+val StorageGradientCool = listOf(Color(0xFF0EA5E9), Color(0xFF4F46E5))

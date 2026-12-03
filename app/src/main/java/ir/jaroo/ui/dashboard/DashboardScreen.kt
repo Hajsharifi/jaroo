@@ -2,6 +2,7 @@ package ir.jaroo.ui.dashboard
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,10 +16,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,6 +41,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -51,7 +59,8 @@ fun DashboardScreen(
     onNavigateToCategory: (String) -> Unit,
     onNavigateToFiles: () -> Unit = {},
     onNavigateToAppStorage: () -> Unit = {},
-    onNavigateToTools: () -> Unit = {}
+    onNavigateToTools: () -> Unit = {},
+    onNavigateToTrash: () -> Unit = {}
 ) {
     val vm: DashboardViewModel = viewModel()
     val state by vm.state.collectAsStateWithLifecycle()
@@ -64,6 +73,14 @@ fun DashboardScreen(
     ) {
         item { HeaderBlock(state) }
         item { StorageCard(state, onScan = { vm.startScan() }) }
+        item {
+            QuickActionsRow(
+                onScan = { vm.startScan() },
+                onFiles = onNavigateToFiles,
+                onTools = onNavigateToTools,
+                onTrash = onNavigateToTrash
+            )
+        }
         item { FilesEntryCard(onClick = onNavigateToFiles) }
         item { AppStorageEntryCard(onClick = onNavigateToAppStorage) }
         item { ToolsEntryCard(onClick = onNavigateToTools) }
@@ -73,7 +90,9 @@ fun DashboardScreen(
             item { EmptyState(state.hasCompletedScan) }
         } else {
             items(state.categories, key = { it.tag }) { category ->
-                CategoryCard(category) { onNavigateToCategory(category.tag) }
+                CategoryCard(category, state.usedBytes) {
+                    onNavigateToCategory(category.tag)
+                }
             }
         }
         item { Spacer(Modifier.size(24.dp)) }
@@ -103,6 +122,7 @@ private fun StorageCard(state: DashboardState, onScan: () -> Unit) {
             .fillMaxWidth()
             .clip(shape)
             .background(Brush.linearGradient(StorageGradient))
+            .border(1.dp, Color.White.copy(alpha = 0.18f), shape)
     ) {
         Column(Modifier.padding(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -444,7 +464,59 @@ private fun EmptyState(hasCompletedScan: Boolean) {
 }
 
 @Composable
-private fun CategoryCard(category: CategorySummary, onClick: () -> Unit) {
+private fun QuickActionsRow(
+    onScan: () -> Unit,
+    onFiles: () -> Unit,
+    onTools: () -> Unit,
+    onTrash: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        QuickAction("اسکن", Icons.Filled.Refresh, onScan, Modifier.weight(1f))
+        QuickAction("فایل‌ها", Icons.AutoMirrored.Filled.List, onFiles, Modifier.weight(1f))
+        QuickAction("ابزارها", Icons.Filled.Star, onTools, Modifier.weight(1f))
+        QuickAction("سبد", Icons.Filled.Delete, onTrash, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun QuickAction(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier,
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        )
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.size(4.dp))
+            Text(label, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+@Composable
+private fun CategoryCard(
+    category: CategorySummary,
+    usedBytes: Long,
+    onClick: () -> Unit
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         onClick = onClick,
@@ -456,11 +528,25 @@ private fun CategoryCard(category: CategorySummary, onClick: () -> Unit) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(category.title, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(categoryEmoji(category.tag), fontSize = 20.sp)
+                    Spacer(Modifier.size(8.dp))
+                    Text(category.title, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                }
                 Text(
                     "${category.count.toPersianDigits()} فایل · ${category.totalBytes.formatBytesPrecise()}",
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (usedBytes > 0) {
+                Spacer(Modifier.size(10.dp))
+                LinearProgressIndicator(
+                    progress = {
+                        (category.totalBytes.toFloat() / usedBytes).coerceIn(0f, 1f)
+                    },
+                    modifier = Modifier.fillMaxWidth().height(6.dp),
+                    strokeCap = StrokeCap.Round
                 )
             }
             if (category.isWarning) {
@@ -481,4 +567,19 @@ private fun CategoryCard(category: CategorySummary, onClick: () -> Unit) {
             }
         }
     }
+}
+
+private fun categoryEmoji(tag: String): String = when (tag) {
+    "DUPLICATE_EXACT" -> "🧬"
+    "DUPLICATE_NEAR" -> "🖼"
+    "BLURRY" -> "🌫"
+    "OLD_SCREENSHOT" -> "📱"
+    "LARGE_FILE" -> "📦"
+    "LARGE_VIDEO" -> "🎬"
+    "OLD_DOWNLOAD" -> "⬇️"
+    "OLD_ARCHIVE" -> "🗜"
+    "INSTALLED_APK" -> "🤖"
+    "OTHER_APP_MEDIA" -> "💬"
+    "EMPTY_FOLDER" -> "📁"
+    else -> "📄"
 }
