@@ -1,5 +1,8 @@
 package ir.jaroo.ui.apps
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -22,6 +25,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -114,6 +120,59 @@ fun AppStorageScreen(onBack: () -> Unit = {}) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
             )
+        }
+
+        state.diagnostics?.let { diagnostics ->
+            var showDiagnostics by remember { mutableStateOf(false) }
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
+            ) {
+                Column(Modifier.padding(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "عیب‌یابی",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = { showDiagnostics = !showDiagnostics }) {
+                            Text(
+                                if (showDiagnostics) "بستن" else "نمایش گزارش",
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                    if (showDiagnostics) {
+                        Text(
+                            AppStorageDiagnosticsReport.format(diagnostics),
+                            fontSize = 9.sp,
+                            lineHeight = 14.sp,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            TextButton(
+                                onClick = {
+                                    val clipboard = context.getSystemService(
+                                        Context.CLIPBOARD_SERVICE
+                                    ) as? ClipboardManager
+                                    clipboard?.setPrimaryClip(
+                                        ClipData.newPlainText(
+                                            "Jaroo storage diagnostics",
+                                            AppStorageDiagnosticsReport.format(diagnostics)
+                                        )
+                                    )
+                                }
+                            ) { Text("کپی گزارش", fontSize = 11.sp) }
+                            TextButton(onClick = vm::load) {
+                                Text("تلاش دوباره", fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         if (state.entries.isNotEmpty()) {
