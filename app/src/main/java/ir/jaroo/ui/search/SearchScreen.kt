@@ -46,7 +46,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ir.jaroo.search.IndexState
 import ir.jaroo.search.RankedResult
-import ir.jaroo.search.SearchKind
 import ir.jaroo.ui.components.MediaPreviewDialog
 import ir.jaroo.ui.components.MediaThumb
 import ir.jaroo.ui.theme.StorageGradient
@@ -83,7 +82,7 @@ fun SearchScreen(
             item(span = { GridItemSpan(maxLineSpan) }) {
                 SetupCard(
                     title = "مدل جست‌وجو نصب نیست",
-                    body = "برای پیدا کردن عکس‌ها و آهنگ‌ها با جملهٔ خودت، مدل " +
+                    body = "برای پیدا کردن عکس‌ها با جملهٔ خودت، مدل " +
                         "«EmbeddingGemma 2» را از مرکز مدل دانلود کن. حجمش حدود " +
                         "۵۰۰ مگابایت است و همه‌چیز روی گوشی می‌ماند.",
                     button = "رفتن به مدل‌ها",
@@ -94,8 +93,8 @@ fun SearchScreen(
             item(span = { GridItemSpan(maxLineSpan) }) {
                 SetupCard(
                     title = "هنوز ایندکسی ساخته نشده",
-                    body = "با یک دکمه، عکس‌ها، ویدیوها و فایل‌های صوتی به بردار تبدیل " +
-                        "می‌شوند تا بتوانی با توصیف جست‌وجو کنی. هر بار ۲۰۰ مورد " +
+                    body = "با یک دکمه، عکس‌ها به بردار تبدیل می‌شوند تا بتوانی با " +
+                        "توصیف جست‌وجو کنی. هر بار ۲۰۰ مورد " +
                         "ایندکس می‌شود و با دکمهٔ «ادامه» جلو می‌رود؛ اگر قطع شود، " +
                         "از همان‌جا ادامه پیدا می‌کند.",
                     button = "ساخت ایندکس",
@@ -136,12 +135,6 @@ fun SearchScreen(
 
                 Spacer(Modifier.size(8.dp))
 
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    KindChip("همه", state.kind == SearchKind.ALL) { vm.setKind(SearchKind.ALL) }
-                    KindChip("عکس", state.kind == SearchKind.PHOTO) { vm.setKind(SearchKind.PHOTO) }
-                    KindChip("ویدیو", state.kind == SearchKind.VIDEO) { vm.setKind(SearchKind.VIDEO) }
-                    KindChip("صدا", state.kind == SearchKind.AUDIO) { vm.setKind(SearchKind.AUDIO) }
-                }
             }
         }
 
@@ -244,14 +237,14 @@ private fun HeaderCard(state: SearchUiState) {
                 .padding(18.dp)
         ) {
             Text(
-                "جست‌وجوی معنایی",
+                "جست‌وجوی معنایی عکس‌ها",
                 fontSize = 21.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.White
             )
             Spacer(Modifier.size(6.dp))
             Text(
-                "با جملهٔ خودت دنبال عکس، ویدیو و آهنگ بگرد؛ نه با اسم فایل.",
+                "با جملهٔ خودت دنبال عکس بگرد؛ نه با اسم فایل.",
                 fontSize = 12.sp,
                 lineHeight = 19.sp,
                 color = Color.White.copy(alpha = 0.86f)
@@ -398,15 +391,6 @@ private fun IndexCard(
             }
         }
     }
-}
-
-@Composable
-private fun KindChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = { Text(label, fontSize = 11.sp) }
-    )
 }
 
 @Composable

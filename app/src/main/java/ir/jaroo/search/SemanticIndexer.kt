@@ -75,6 +75,9 @@ class SemanticIndexer(
             semanticDao.clear()
         }
 
+        // Semantic search is photos-only; drop vectors left by older versions.
+        runCatching { semanticDao.deleteNonPhoto() }
+
         val files = fileRepository.getAllFilesBySession(session.id)
         val indexed = semanticDao.indexedItems(modelId)
             .associate { it.path to (it.modifiedEpochMs to it.sizeBytes) }

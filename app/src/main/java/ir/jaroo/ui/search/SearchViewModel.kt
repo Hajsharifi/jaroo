@@ -38,7 +38,7 @@ data class SearchUiState(
     val indexedCount: Int = 0,
     val index: IndexProgress = IndexProgress(),
     val query: String = "",
-    val kind: SearchKind = SearchKind.ALL,
+    val kind: SearchKind = SearchKind.PHOTO,
     val results: List<RankedResult> = emptyList(),
     val searching: Boolean = false,
     val busy: Boolean = false,
@@ -88,7 +88,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val info = ModelCatalog.defaultEmbedding
             val installed = modelFile(info).let { it.isFile && it.length() > 0 }
-            val count = withContext(Dispatchers.IO) { semanticDao.count() }
+            val count = withContext(Dispatchers.IO) { semanticDao.countByKind("PHOTO") }
             _state.update {
                 it.copy(
                     modelInstalled = installed,
@@ -154,7 +154,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
                 )
 
                 vectorCache.invalidate()
-                val count = withContext(Dispatchers.IO) { semanticDao.count() }
+                val count = withContext(Dispatchers.IO) { semanticDao.countByKind("PHOTO") }
                 _state.update {
                     it.copy(
                         busy = false,
@@ -176,7 +176,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
                 if (cancelled) {
                     // Reading the count must survive the cancelled context.
                     val count = withContext(NonCancellable + Dispatchers.IO) {
-                        runCatching { semanticDao.count() }
+                        runCatching { semanticDao.countByKind("PHOTO") }
                             .getOrDefault(_state.value.indexedCount)
                     }
                     _state.update {
@@ -279,7 +279,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
                 withContext(Dispatchers.IO) { semanticDao.deleteByPath(result.item.path) }
                 vectorCache.invalidate()
                 val remaining = _state.value.results.filterNot { it.item.path == result.item.path }
-                val count = withContext(Dispatchers.IO) { semanticDao.count() }
+                val count = withContext(Dispatchers.IO) { semanticDao.countByKind("PHOTO") }
                 _state.update {
                     it.copy(
                         results = remaining,

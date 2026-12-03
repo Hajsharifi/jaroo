@@ -57,6 +57,18 @@ class SemanticDaoSummaryTest {
     }
 
     @Test
+    fun nonPhotoVectorsCanBeRemoved() = runBlocking {
+        val dao = db.semanticDao()
+        dao.upsert(vector("/a.jpg", "PHOTO"))
+        dao.upsert(vector("/b.mp4", "VIDEO"))
+
+        dao.deleteNonPhoto()
+
+        assertEquals(1, dao.count())
+        assertEquals(1, dao.countByKind("PHOTO"))
+    }
+
+    @Test
     fun removingOneVectorLeavesTheOthers() = runBlocking {
         val dao = db.semanticDao()
         dao.upsert(vector("/a.jpg", "PHOTO"))

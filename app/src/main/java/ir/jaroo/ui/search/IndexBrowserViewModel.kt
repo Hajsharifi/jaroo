@@ -20,21 +20,14 @@ import kotlinx.coroutines.withContext
 
 data class IndexBrowserState(
     val items: List<SemanticDao.IndexItem> = emptyList(),
-    val counts: List<SemanticDao.KindCount> = emptyList(),
-    val filter: String? = null,
     val busy: Boolean = false,
     val message: String? = null,
     val totalCount: Int = 0,
     val hasMore: Boolean = false,
     val loadingMore: Boolean = false
 ) {
-    val visible: List<SemanticDao.IndexItem>
-        get() = filter?.let { kind -> items.filter { it.kind == kind } } ?: items
-
     val total: Int
         get() = totalCount
-
-    fun countOf(kind: String): Int = counts.firstOrNull { it.kind == kind }?.count ?: 0
 }
 
 class IndexBrowserViewModel(application: Application) : AndroidViewModel(application) {
@@ -66,12 +59,12 @@ class IndexBrowserViewModel(application: Application) : AndroidViewModel(applica
 
     fun refresh() {
         viewModelScope.launch {
-            val items = withContext(Dispatchers.IO) { semanticDao.summaryPage(PAGE_SIZE, 0) }
-            val counts = withContext(Dispatchers.IO) { semanticDao.countsByKind() }
-            val total = withContext(Dispatchers.IO) { semanticDao.count() }
+            val items = withContext(Dispatchers.IO) {
+                semanticDao.summaryPageByKind("PHOTO", PAGE_SIZE, 0)
+            }
+            val total = withContext(Dispatchers.IO) { semanticDao.countByKind("PHOTO") }
             _state.value = _state.value.copy(
                 items = items,
-                counts = counts,
                 totalCount = total,
                 hasMore = items.size < total,
                 loadingMore = false
@@ -85,7 +78,7 @@ class IndexBrowserViewModel(application: Application) : AndroidViewModel(applica
         _state.value = current.copy(loadingMore = true)
         viewModelScope.launch {
             val next = withContext(Dispatchers.IO) {
-                semanticDao.summaryPage(PAGE_SIZE, current.items.size)
+                semanticDao.summaryPageByKind("PHOTO", PAGE_SIZE, current.items.size)
             }
             val merged = current.items + next
             _state.value = _state.value.copy(
@@ -94,10 +87,6 @@ class IndexBrowserViewModel(application: Application) : AndroidViewModel(applica
                 loadingMore = false
             )
         }
-    }
-
-    fun setFilter(kind: String?) {
-        _state.value = _state.value.copy(filter = kind)
     }
 
     /** Drops only the vector; the file stays exactly where it was. */

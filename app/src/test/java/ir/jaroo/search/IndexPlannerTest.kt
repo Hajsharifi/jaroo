@@ -79,15 +79,15 @@ class IndexPlannerTest {
     }
 
     @Test
-    fun photosComeBeforeVideosAndAudio() {
+    fun onlyPhotosAreCandidates() {
         val files = listOf(
             file("/song.mp3", "audio/mpeg"),
             file("/clip.mp4", "video/mp4"),
             file("/photo.jpg", "image/jpeg")
         )
         assertEquals(
-            listOf(IndexPlanner.KIND_PHOTO, IndexPlanner.KIND_VIDEO, IndexPlanner.KIND_AUDIO),
-            IndexPlanner.candidates(files, emptyMap()).map { it.kind }
+            listOf("/photo.jpg"),
+            IndexPlanner.candidates(files, emptyMap()).map { it.path }
         )
     }
 

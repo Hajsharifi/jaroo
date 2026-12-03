@@ -59,21 +59,12 @@ fun IndexBrowserScreen(onBack: () -> Unit = {}) {
             )
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            IndexChip("همه", state.filter == null) { vm.setFilter(null) }
-            IndexChip("عکس (${state.countOf("PHOTO").toPersianDigits()})", state.filter == "PHOTO") {
-                vm.setFilter("PHOTO")
-            }
-            IndexChip("ویدیو (${state.countOf("VIDEO").toPersianDigits()})", state.filter == "VIDEO") {
-                vm.setFilter("VIDEO")
-            }
-            IndexChip("صدا (${state.countOf("AUDIO").toPersianDigits()})", state.filter == "AUDIO") {
-                vm.setFilter("AUDIO")
-            }
-        }
+        Text(
+            "فقط عکس‌ها ایندکس می‌شوند.",
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 12.dp)
+        )
 
         state.message?.let { message ->
             Card(
@@ -92,7 +83,7 @@ fun IndexBrowserScreen(onBack: () -> Unit = {}) {
             }
         }
 
-        if (state.visible.isEmpty()) {
+        if (state.items.isEmpty()) {
             Column(
                 modifier = Modifier.fillMaxSize().padding(24.dp),
                 verticalArrangement = Arrangement.Center,
@@ -113,7 +104,7 @@ fun IndexBrowserScreen(onBack: () -> Unit = {}) {
                 contentPadding = PaddingValues(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(state.visible, key = { it.path }) { item ->
+                items(state.items, key = { it.path }) { item ->
                     IndexRow(
                         item = item,
                         onRemove = { vm.removeFromIndex(item) },
@@ -136,15 +127,6 @@ fun IndexBrowserScreen(onBack: () -> Unit = {}) {
             }
         }
     }
-}
-
-@Composable
-private fun IndexChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = { Text(label, fontSize = 10.sp) }
-    )
 }
 
 @Composable

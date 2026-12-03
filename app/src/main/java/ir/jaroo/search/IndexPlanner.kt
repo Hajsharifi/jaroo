@@ -44,7 +44,8 @@ object IndexPlanner {
             !file.isDeleted &&
                 file.sizeBytes >= MIN_BYTES &&
                 !unchanged &&
-                kindOf(file.mimeType) != null
+                // Semantic search is photos-only by product decision.
+                kindOf(file.mimeType) == KIND_PHOTO
         }
 
         val deduped = if (!dedupeByPerceptualHash) {
@@ -72,22 +73,19 @@ object IndexPlanner {
             keep
         }
 
-        val order = mapOf(KIND_PHOTO to 0, KIND_VIDEO to 1, KIND_AUDIO to 2)
         return deduped
             .map { file ->
                 IndexCandidate(
                     fileId = file.id,
                     path = file.path,
                     name = file.name,
-                    kind = kindOf(file.mimeType)!!,
+                    kind = KIND_PHOTO,
                     mimeType = file.mimeType,
                     sizeBytes = file.sizeBytes,
                     modifiedEpochMs = file.lastModifiedEpochMs,
                     perceptualHash = file.perceptualHash
                 )
             }
-            .sortedWith(
-                compareBy({ order[it.kind] ?: 9 }, { -it.sizeBytes })
-            )
+            .sortedByDescending { it.sizeBytes }
     }
 }
