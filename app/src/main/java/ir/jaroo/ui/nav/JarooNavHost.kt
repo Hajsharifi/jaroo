@@ -41,7 +41,6 @@ import ir.jaroo.ui.search.SearchScreen
 import ir.jaroo.ui.settings.SettingsScreen
 import ir.jaroo.ui.tools.AutoTagScreen
 import ir.jaroo.ui.tools.ColorSearchScreen
-import ir.jaroo.ui.tools.DocumentsScreen
 import ir.jaroo.ui.tools.FaceClustersScreen
 import ir.jaroo.ui.tools.LocationSearchScreen
 import ir.jaroo.ui.tools.OcrScreen
@@ -75,7 +74,7 @@ fun JarooNavHost(
             currentRoute == "tools" || currentRoute == "storage-map" ||
             currentRoute == "photo-insights" || currentRoute == "color-search" ||
             currentRoute == "location-search" || currentRoute == "auto-tags" ||
-            currentRoute == "faces" || currentRoute == "ocr" || currentRoute == "documents")
+            currentRoute == "faces" || currentRoute == "ocr")
 
     LaunchedEffect(initialRoute) {
         if (!initialRoute.isNullOrBlank()) {
@@ -191,8 +190,7 @@ fun JarooNavHost(
                     onOpenLocationSearch = { navController.navigate("location-search") },
                     onOpenAutoTags = { navController.navigate("auto-tags") },
                     onOpenFaces = { navController.navigate("faces") },
-                    onOpenOcr = { navController.navigate("ocr") },
-                    onOpenDocuments = { navController.navigate("documents") }
+                    onOpenOcr = { navController.navigate("ocr") }
                 )
             }
             composable("storage-map") {
@@ -215,9 +213,6 @@ fun JarooNavHost(
             }
             composable("ocr") {
                 OcrScreen(onBack = { navController.popBackStack() })
-            }
-            composable("documents") {
-                DocumentsScreen(onBack = { navController.popBackStack() })
             }
         }
     }

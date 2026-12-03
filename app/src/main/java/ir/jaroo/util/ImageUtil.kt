@@ -13,12 +13,20 @@ import java.io.ByteArrayOutputStream
 object ImageUtil {
 
     const val MAX_SIDE = 1024
+    const val OCR_MAX_SIDE = 2048
     private const val QUALITY = 85
 
     fun fromUri(context: Context, uri: Uri): ByteArray? = runCatching {
         val raw = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             ?: return null
         downscale(raw)
+    }.getOrNull()
+
+    /** OCR needs more pixels than a thumbnail; small text disappears at 1024. */
+    fun forOcr(context: Context, uri: Uri): ByteArray? = runCatching {
+        val raw = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            ?: return null
+        downscale(raw, maxSide = OCR_MAX_SIDE, quality = 95)
     }.getOrNull()
 
     /** Same downscale, but reads the original from disk (used by the indexer). */

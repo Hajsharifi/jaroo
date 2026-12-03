@@ -17,6 +17,8 @@ data class AppStorageUiState(
     val loading: Boolean = true,
     val entries: List<AppStorageEntry> = emptyList(),
     val permissionGranted: Boolean = true,
+    val appOpAllowed: Boolean = false,
+    val failures: Int = 0,
     val message: String? = null
 ) {
     val totalBytes: Long
@@ -42,12 +44,17 @@ class AppStorageViewModel(application: Application) : AndroidViewModel(applicati
                 loading = false,
                 entries = AppStorageRanking.rank(result.entries),
                 permissionGranted = result.permissionGranted,
-                message = if (!result.permissionGranted) {
-                    "برای دیدن سهم اپ‌ها، دسترسی «آمار مصرف» را در تنظیمات اندروید بده."
-                } else if (result.entries.isEmpty()) {
-                    "اطلاعات حافظهٔ اپ‌ها در دسترس نیست."
-                } else {
-                    null
+                appOpAllowed = result.appOpAllowed,
+                failures = result.failures,
+                message = when {
+                    !result.permissionGranted ->
+                        "برای دیدن سهم اپ‌ها، دسترسی «آمار مصرف» را در تنظیمات اندروید بده."
+                    result.entries.isEmpty() && result.appOpAllowed ->
+                        "دسترسی داده شده، ولی اندروید اطلاعات حافظه را برنگرداند. " +
+                            "یک بار دیگر «به‌روزرسانی» را بزن."
+                    result.entries.isEmpty() ->
+                        "اطلاعات حافظهٔ اپ‌ها در دسترس نیست."
+                    else -> null
                 }
             )
         }

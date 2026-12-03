@@ -1,6 +1,7 @@
 package ir.jaroo.ui.apps
 
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +29,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ir.jaroo.util.formatBytesPrecise
@@ -38,6 +43,15 @@ fun AppStorageScreen(onBack: () -> Unit = {}) {
     val vm: AppStorageViewModel = viewModel()
     val state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) vm.load()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -47,6 +61,7 @@ fun AppStorageScreen(onBack: () -> Unit = {}) {
             TextButton(onClick = onBack) { Text("← بازگشت") }
             Spacer(Modifier.weight(1f))
             Text("سهم اپ‌ها از حافظه", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            TextButton(onClick = vm::load) { Text("به‌روزرسانی", fontSize = 11.sp) }
         }
 
         if (!state.permissionGranted) {
@@ -71,13 +86,23 @@ fun AppStorageScreen(onBack: () -> Unit = {}) {
                     Spacer(Modifier.size(8.dp))
                     Button(
                         onClick = {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
-                                )
-                            }
+                            val specific = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                                .setData(Uri.parse("package:${context.packageName}"))
+                            runCatching { context.startActivity(specific) }
+                                .onFailure {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                                        )
+                                    }
+                                }
                         }
                     ) { Text("باز کردن تنظیمات دسترسی") }
+                    Text(
+                        "اگر جارو در لیست نبود، از «دسترسی به آمار مصرف» همین صفحه را باز کن.",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
                 }
             }
         }
@@ -127,7 +152,8 @@ fun AppStorageScreen(onBack: () -> Unit = {}) {
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                "داده ${entry.dataBytes.formatBytesPrecise()} · " +
+                                "اپ ${entry.appBytes.formatBytesPrecise()} · " +
+                                    "داده ${entry.dataBytes.formatBytesPrecise()} · " +
                                     "کش ${entry.cacheBytes.formatBytesPrecise()}",
                                 fontSize = 10.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant

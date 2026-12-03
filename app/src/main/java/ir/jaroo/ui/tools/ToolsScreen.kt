@@ -32,8 +32,7 @@ fun ToolsScreen(
     onOpenLocationSearch: () -> Unit = {},
     onOpenAutoTags: () -> Unit = {},
     onOpenFaces: () -> Unit = {},
-    onOpenOcr: () -> Unit = {},
-    onOpenDocuments: () -> Unit = {}
+    onOpenOcr: () -> Unit = {}
 ) {
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
@@ -90,12 +89,7 @@ fun ToolsScreen(
             body = "متن عکس و اسکرین‌شات را با مدل vision بخوان.",
             onClick = onOpenOcr
         )
-        ToolCard(
-            emoji = "📄",
-            title = "اسناد و جست‌وجو",
-            body = "خلاصه، ایندکس و پرسش از txt و docx.",
-            onClick = onOpenDocuments
-        )
+
         Spacer(Modifier.size(20.dp))
     }
 }

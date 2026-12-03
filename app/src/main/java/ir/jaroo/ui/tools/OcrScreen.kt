@@ -20,8 +20,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import ir.jaroo.photo.OcrLanguage
 
 @Composable
 fun OcrScreen(onBack: () -> Unit = {}) {
@@ -57,15 +61,15 @@ fun OcrScreen(onBack: () -> Unit = {}) {
         ) {
             TextButton(onClick = onBack) { Text("← بازگشت") }
             Spacer(Modifier.weight(1f))
-            Text("OCR فارسی", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("OCR فارسی و انگلیسی", fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
 
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp)) {
                 Text(
-                    "یک عکس یا اسکرین‌شات انتخاب کن تا متن فارسی‌اش خوانده شود. " +
-                        "این نسخه آزمایشی است و ممکن است خطا کند؛ متن را می‌توانی " +
-                        "ویرایش یا کپی کنی.",
+                    "عکس با کیفیت بالاتر خوانده می‌شود، خاکستری و کنتراست می‌گیرد و " +
+                        "در حالت «دقت بالا» به چهار بخش تقسیم می‌شود. متن فارسی و " +
+                        "انگلیسی هر دو پشتیبانی می‌شوند.",
                     fontSize = 12.sp,
                     lineHeight = 19.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -94,13 +98,51 @@ fun OcrScreen(onBack: () -> Unit = {}) {
             )
         }
 
+        Text("زبان", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(
+                selected = state.language == OcrLanguage.AUTO,
+                onClick = { vm.setLanguage(OcrLanguage.AUTO) },
+                label = { Text("خودکار", fontSize = 11.sp) }
+            )
+            FilterChip(
+                selected = state.language == OcrLanguage.PERSIAN,
+                onClick = { vm.setLanguage(OcrLanguage.PERSIAN) },
+                label = { Text("فارسی", fontSize = 11.sp) }
+            )
+            FilterChip(
+                selected = state.language == OcrLanguage.ENGLISH,
+                onClick = { vm.setLanguage(OcrLanguage.ENGLISH) },
+                label = { Text("انگلیسی", fontSize = 11.sp) }
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("دقت بالا", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Text(
+                    "عکس به ۴ بخش تقسیم می‌شود؛ کندتر ولی برای متن ریز بهتر است.",
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(
+                checked = state.highAccuracy,
+                onCheckedChange = vm::setHighAccuracy
+            )
+        }
+
         if (state.running) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Button(onClick = {}, enabled = false, modifier = Modifier.weight(1f)) {
-                    Text("در حال خواندن…")
+                    Text(state.progress ?: "در حال خواندن…")
                 }
                 OutlinedButton(onClick = vm::stop) { Text("توقف") }
             }
@@ -110,6 +152,14 @@ fun OcrScreen(onBack: () -> Unit = {}) {
                 modifier = Modifier.fillMaxWidth(),
                 enabled = state.imageBytes != null
             ) { Text("استخراج متن") }
+        }
+
+        state.modelName?.let {
+            Text(
+                "مدل: $it",
+                fontSize = 10.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
 
         state.message?.let {
@@ -128,13 +178,13 @@ fun OcrScreen(onBack: () -> Unit = {}) {
             }
         }
 
-        if (state.result.isNotBlank()) {
+        if (state.result.isNotBlank() || state.running) {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "متن استخراج‌شده",
-                            fontSize = 14.sp,
+                            "متن استخراج‌شده (قابل ویرایش)",
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.weight(1f)
                         )
@@ -150,14 +200,28 @@ fun OcrScreen(onBack: () -> Unit = {}) {
                         ) { Text("کپی", fontSize = 11.sp) }
                     }
                     Spacer(Modifier.size(6.dp))
-                    Text(
-                        state.result,
-                        fontSize = 13.sp,
-                        lineHeight = 22.sp
+                    OutlinedTextField(
+                        value = state.result,
+                        onValueChange = vm::onResultChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 6,
+                        textStyle = androidx.compose.ui.text.TextStyle(
+                            fontSize = 13.sp,
+                            lineHeight = 22.sp
+                        )
                     )
                 }
             }
         }
+
+        Text(
+            "برای OCR واقعی و سریع، Tesseract با مدل‌های fas/eng لازم است. " +
+                "این کتابخانه در محیط آفلاین در دسترس نبود؛ نسخهٔ فعلی از مدل vision " +
+                "استفاده می‌کند و ممکن است خطا کند.",
+            fontSize = 10.sp,
+            lineHeight = 16.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
         Spacer(Modifier.size(20.dp))
     }

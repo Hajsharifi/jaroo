@@ -5,10 +5,11 @@ data class AppStorageEntry(
     val packageName: String,
     val label: String,
     val dataBytes: Long,
-    val cacheBytes: Long
+    val cacheBytes: Long,
+    val appBytes: Long = 0
 ) {
     val totalBytes: Long
-        get() = dataBytes + cacheBytes
+        get() = appBytes + dataBytes + cacheBytes
 }
 
 /** Pure ranking/formatting for the app-storage screen. */

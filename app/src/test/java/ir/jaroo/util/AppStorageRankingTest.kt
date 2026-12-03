@@ -26,4 +26,10 @@ class AppStorageRankingTest {
     fun totalSumsDataAndCache() {
         assertEquals(115L, AppStorageRanking.total(listOf(entry("a", 10, 5), entry("b", 100))))
     }
+
+    @Test
+    fun totalIncludesTheApkSize() {
+        val entry = AppStorageEntry("a", "a", dataBytes = 10, cacheBytes = 5, appBytes = 20)
+        assertEquals(35L, entry.totalBytes)
+    }
 }
