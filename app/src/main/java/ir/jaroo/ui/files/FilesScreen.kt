@@ -24,9 +24,12 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -39,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -54,6 +58,7 @@ import ir.jaroo.search.MetadataQuery
 import ir.jaroo.storage.FolderGrowth
 import ir.jaroo.ui.components.MediaPreviewDialog
 import ir.jaroo.ui.components.MediaThumb
+import ir.jaroo.ui.theme.StorageGradient
 import ir.jaroo.util.formatBytesPrecise
 import ir.jaroo.util.toPersianDigits
 
@@ -65,17 +70,37 @@ fun FilesScreen(onBack: () -> Unit = {}) {
     var preview by remember { mutableStateOf<ScannedFile?>(null) }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(Brush.horizontalGradient(StorageGradient))
+                .padding(14.dp)
         ) {
-            TextButton(onClick = onBack) { Text("← بازگشت") }
-            Spacer(Modifier.weight(1f))
-            Text(
-                "${state.all.size.toPersianDigits()} فایل · ${state.totalBytes.formatBytesPrecise()}",
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onBack) {
+                        Text("← بازگشت", color = Color.White)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        "فایل‌ها",
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Text(
+                    "${state.all.size.toPersianDigits()} فایل · " +
+                        state.totalBytes.formatBytesPrecise(),
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = 11.sp
+                )
+            }
         }
 
         Row(
@@ -88,6 +113,14 @@ fun FilesScreen(onBack: () -> Unit = {}) {
                 onValueChange = vm::setQuery,
                 modifier = Modifier.weight(1f),
                 singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
                 placeholder = {
                     Text(
                         if (state.smartSearch) {
@@ -242,20 +275,27 @@ private fun ColumnScope.FilesContent(
     onSource: (PhotoSource?) -> Unit
 ) {
     if (state.selectionMode) {
-        Row(
+        Card(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(
-                "${state.selectedIds.size.toPersianDigits()} انتخاب",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.weight(1f)
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
             )
-            TextButton(onClick = onZip) { Text("zip", fontSize = 11.sp) }
-            TextButton(onClick = onShare) { Text("ارسال", fontSize = 11.sp) }
-            TextButton(onClick = onClearSelection) { Text("لغو", fontSize = 11.sp) }
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    "${state.selectedIds.size.toPersianDigits()} انتخاب",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = onZip) { Text("zip", fontSize = 11.sp) }
+                TextButton(onClick = onShare) { Text("ارسال", fontSize = 11.sp) }
+                TextButton(onClick = onClearSelection) { Text("لغو", fontSize = 11.sp) }
+            }
         }
     }
     Row(

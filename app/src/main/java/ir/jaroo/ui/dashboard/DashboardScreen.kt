@@ -16,16 +16,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,7 +35,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -59,8 +52,7 @@ fun DashboardScreen(
     onNavigateToCategory: (String) -> Unit,
     onNavigateToFiles: () -> Unit = {},
     onNavigateToAppStorage: () -> Unit = {},
-    onNavigateToTools: () -> Unit = {},
-    onNavigateToTrash: () -> Unit = {}
+    onNavigateToTools: () -> Unit = {}
 ) {
     val vm: DashboardViewModel = viewModel()
     val state by vm.state.collectAsStateWithLifecycle()
@@ -73,14 +65,6 @@ fun DashboardScreen(
     ) {
         item { HeaderBlock(state) }
         item { StorageCard(state, onScan = { vm.startScan() }) }
-        item {
-            QuickActionsRow(
-                onScan = { vm.startScan() },
-                onFiles = onNavigateToFiles,
-                onTools = onNavigateToTools,
-                onTrash = onNavigateToTrash
-            )
-        }
         item { FilesEntryCard(onClick = onNavigateToFiles) }
         item { AppStorageEntryCard(onClick = onNavigateToAppStorage) }
         item { ToolsEntryCard(onClick = onNavigateToTools) }
@@ -459,54 +443,6 @@ private fun EmptyState(hasCompletedScan: Boolean) {
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-        }
-    }
-}
-
-@Composable
-private fun QuickActionsRow(
-    onScan: () -> Unit,
-    onFiles: () -> Unit,
-    onTools: () -> Unit,
-    onTrash: () -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        QuickAction("اسکن", Icons.Filled.Refresh, onScan, Modifier.weight(1f))
-        QuickAction("فایل‌ها", Icons.AutoMirrored.Filled.List, onFiles, Modifier.weight(1f))
-        QuickAction("ابزارها", Icons.Filled.Star, onTools, Modifier.weight(1f))
-        QuickAction("سبد", Icons.Filled.Delete, onTrash, Modifier.weight(1f))
-    }
-}
-
-@Composable
-private fun QuickAction(
-    label: String,
-    icon: ImageVector,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Card(
-        modifier = modifier,
-        onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-        )
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = MaterialTheme.colorScheme.primary
-            )
-            Spacer(Modifier.size(4.dp))
-            Text(label, fontSize = 10.sp, fontWeight = FontWeight.Medium)
         }
     }
 }

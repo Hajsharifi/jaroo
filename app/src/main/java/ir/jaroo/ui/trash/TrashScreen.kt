@@ -1,6 +1,7 @@
 package ir.jaroo.ui.trash
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,11 +13,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -61,6 +65,11 @@ fun TrashScreen() {
                                 MaterialTheme.colorScheme.secondary
                             ) else StorageGradientWarm
                         )
+                    )
+                    .border(
+                        1.dp,
+                        Color.White.copy(alpha = 0.18f),
+                        RoundedCornerShape(22.dp)
                     )
                     .fillMaxWidth()
                     .padding(18.dp)
@@ -146,9 +155,9 @@ fun TrashScreen() {
                 items(state.entries, key = { it.id }) { entry ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(18.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                         )
                     ) {
                         Row(
@@ -182,6 +191,12 @@ fun TrashScreen() {
                                 onClick = { vm.restore(entry.id) },
                                 enabled = entry.originalPath.isNotBlank() && !state.busy
                             ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.size(4.dp))
                                 Text("بازگردانی", fontSize = 12.sp)
                             }
                         }

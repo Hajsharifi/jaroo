@@ -3,9 +3,11 @@ package ir.jaroo.ui.chat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,6 +37,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
@@ -46,6 +50,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import android.speech.tts.TextToSpeech
 import androidx.compose.material3.FilterChip
 import ir.jaroo.ai.ChatMode
+import ir.jaroo.ui.theme.StorageGradient
 import ir.jaroo.util.formatBytesPrecise
 import ir.jaroo.util.toPersianDigits
 import java.util.Locale
@@ -98,41 +103,52 @@ fun ChatScreen(onOpenLab: () -> Unit = {}) {
     }
 
     Column(modifier = Modifier.fillMaxSize().imePadding()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(Brush.horizontalGradient(StorageGradient))
+                .padding(14.dp)
         ) {
-            Column(Modifier.weight(1f)) {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "دستیار",
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = onOpenLab) {
+                        Text("آزمایشگاه", color = Color.White, fontSize = 11.sp)
+                    }
+                    TextButton(onClick = vm::toggleParams) {
+                        Text("پارامترها", color = Color.White, fontSize = 11.sp)
+                    }
+                    TextButton(onClick = vm::clearHistory) {
+                        Text("پاک‌کردن", color = Color.White, fontSize = 11.sp)
+                    }
+                }
                 Text(
                     text = when {
                         state.loadingModel -> "در حال بارگذاری مدل…"
                         state.modelReady -> "مدل: ${state.modelName}"
                         else -> "بدون مدل — پاسخ‌های قاعده‌محور"
                     },
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    fontSize = 11.sp,
+                    color = Color.White.copy(alpha = 0.9f)
                 )
-                if (!state.modelReady && !state.loadingModel) {
-                    Text(
-                        "برای گفتگوی آزاد، از تب «مدل‌ها» یک مدل دانلود کن.",
-                        fontSize = 10.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
                 Text(
                     text = when (state.mode) {
-                        ChatMode.AUTO -> "حالت: خودکار — سؤال حافظه‌ای با اسکن، بقیه چت"
+                        ChatMode.AUTO -> "حالت: خودکار"
                         ChatMode.CHAT -> "حالت: چت آزاد"
                         ChatMode.STORAGE -> "حالت: مشاور حافظه"
                     },
                     fontSize = 10.sp,
-                    color = MaterialTheme.colorScheme.tertiary
+                    color = Color.White.copy(alpha = 0.7f)
                 )
             }
-            TextButton(onClick = onOpenLab) { Text("آزمایشگاه", fontSize = 12.sp) }
-            TextButton(onClick = vm::toggleParams) { Text("پارامترها", fontSize = 12.sp) }
-            TextButton(onClick = vm::clearHistory) { Text("پاک‌کردن", fontSize = 12.sp) }
         }
 
         OutlinedTextField(
@@ -318,6 +334,7 @@ fun ChatScreen(onOpenLab: () -> Unit = {}) {
                 value = state.input,
                 onValueChange = vm::onInputChange,
                 modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(18.dp),
                 placeholder = { Text("سؤالت را بنویس…", fontSize = 13.sp) },
                 enabled = !state.streaming,
                 maxLines = 3
@@ -420,9 +437,15 @@ private fun MessageBubble(message: ChatEntry, onSpeak: (String) -> Unit) {
     ) {
         Card(
             modifier = Modifier.fillMaxWidth(0.85f),
+            shape = RoundedCornerShape(
+                topStart = 18.dp,
+                topEnd = 18.dp,
+                bottomStart = if (isUser) 18.dp else 4.dp,
+                bottomEnd = if (isUser) 4.dp else 18.dp
+            ),
             colors = CardDefaults.cardColors(
                 containerColor = if (isUser) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surfaceVariant
+                else MaterialTheme.colorScheme.surfaceContainerHigh
             )
         ) {
             Column(Modifier.padding(12.dp)) {

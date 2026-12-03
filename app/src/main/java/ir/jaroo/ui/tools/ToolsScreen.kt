@@ -1,15 +1,22 @@
 package ir.jaroo.ui.tools
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -18,11 +25,22 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ir.jaroo.ui.theme.StorageGradient
 
-/** Entry point for the new offline tools. Heavy features are opt-in here. */
+private data class Tool(
+    val emoji: String,
+    val title: String,
+    val body: String,
+    val onClick: () -> Unit
+)
+
+/** Entry point for the new offline tools, as a modern two-column grid. */
 @Composable
 fun ToolsScreen(
     onBack: () -> Unit = {},
@@ -34,102 +52,98 @@ fun ToolsScreen(
     onOpenFaces: () -> Unit = {},
     onOpenOcr: () -> Unit = {}
 ) {
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
+    val tools = listOf(
+        Tool("🗺", "نقشهٔ حافظه", "پوشه‌های بزرگ روی یک نقشهٔ رنگی", onOpenStorageMap),
+        Tool("🔬", "تحلیل عکس‌ها", "رنگ، مکان، نوع و کیفیت عکس", onOpenPhotoInsights),
+        Tool("🎨", "جست‌وجو با رنگ", "عکس‌های نزدیک به یک رنگ", onOpenColorSearch),
+        Tool("📍", "جست‌وجو با مکان", "عکس‌های هر شهر از روی GPS", onOpenLocationSearch),
+        Tool("🏷", "برچسب خودکار", "ساحل، غذا، حیوان و…", onOpenAutoTags),
+        Tool("👤", "خوشه‌بندی چهره", "گروه‌بندی محلی و آزمایشی", onOpenFaces),
+        Tool("🔤", "OCR فارسی و انگلیسی", "خواندن متن از عکس", onOpenOcr)
+    )
+
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TextButton(onClick = onBack) { Text("← بازگشت") }
-            Spacer(Modifier.weight(1f))
-            Text("ابزارها", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Column(Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onBack) { Text("← بازگشت") }
+                    Spacer(Modifier.weight(1f))
+                    Text("ابزارها", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.size(8.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(Brush.horizontalGradient(StorageGradient))
+                        .padding(16.dp)
+                ) {
+                    Column {
+                        Text(
+                            "جعبه‌ابزار آفلاین",
+                            color = Color.White,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "همه‌چیز روی همین گوشی پردازش می‌شود.",
+                            color = Color.White.copy(alpha = 0.85f),
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+            }
         }
 
-        ToolCard(
-            emoji = "🗺",
-            title = "نقشهٔ حافظه",
-            body = "پوشه‌های بزرگ را روی یک نقشهٔ رنگی ببین.",
-            onClick = onOpenStorageMap
-        )
-        ToolCard(
-            emoji = "🔬",
-            title = "تحلیل عکس‌ها",
-            body = "رنگ غالب، موقعیت مکانی، نوع عکس و امتیاز کیفیت را یک‌بار بساز.",
-            onClick = onOpenPhotoInsights
-        )
-        ToolCard(
-            emoji = "🎨",
-            title = "جست‌وجو با رنگ",
-            body = "یک رنگ انتخاب کن و عکس‌های نزدیک به آن را ببین.",
-            onClick = onOpenColorSearch
-        )
-        ToolCard(
-            emoji = "📍",
-            title = "جست‌وجو با مکان",
-            body = "عکس‌های هر شهر را از روی GPS عکس پیدا کن.",
-            onClick = onOpenLocationSearch
-        )
-        ToolCard(
-            emoji = "🏷",
-            title = "برچسب خودکار",
-            body = "ساحل، غذا، حیوان و… — با مدل جست‌وجوی موجود.",
-            onClick = onOpenAutoTags
-        )
-        ToolCard(
-            emoji = "👤",
-            title = "خوشه‌بندی چهره",
-            body = "گروه‌بندی چهره‌ها، کاملاً محلی و آزمایشی.",
-            onClick = onOpenFaces
-        )
-        ToolCard(
-            emoji = "🔤",
-            title = "OCR فارسی",
-            body = "متن عکس و اسکرین‌شات را با مدل vision بخوان.",
-            onClick = onOpenOcr
-        )
+        items(tools, key = { it.title }) { tool ->
+            ToolCard(tool)
+        }
 
-        Spacer(Modifier.size(20.dp))
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Spacer(Modifier.size(20.dp))
+        }
     }
 }
 
 @Composable
-private fun ToolCard(
-    emoji: String,
-    title: String,
-    body: String,
-    enabled: Boolean = true,
-    onClick: () -> Unit
-) {
+private fun ToolCard(tool: Tool) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        onClick = onClick,
-        enabled = enabled,
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        modifier = Modifier.fillMaxWidth().height(150.dp),
+        onClick = tool.onClick,
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        )
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier.fillMaxSize().padding(14.dp),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(emoji, fontSize = 24.sp)
-            Spacer(Modifier.size(12.dp))
-            Column(Modifier.weight(1f)) {
+            Text(tool.emoji, fontSize = 28.sp)
+            Column {
                 Text(
-                    title,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = if (enabled) MaterialTheme.colorScheme.onSurface
-                    else MaterialTheme.colorScheme.onSurfaceVariant
+                    tool.title,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
                 )
+                Spacer(Modifier.size(2.dp))
                 Text(
-                    body,
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    tool.body,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2
                 )
-            }
-            if (enabled) {
-                Text("›", fontSize = 22.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

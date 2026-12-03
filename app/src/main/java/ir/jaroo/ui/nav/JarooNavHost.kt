@@ -126,8 +126,7 @@ fun JarooNavHost(
                     onNavigateToCategory = { tag -> navController.navigate("category/$tag") },
                     onNavigateToFiles = { navController.navigate("files") },
                     onNavigateToAppStorage = { navController.navigate("appstorage") },
-                    onNavigateToTools = { navController.navigate("tools") },
-                    onNavigateToTrash = { navController.navigate("trash") }
+                    onNavigateToTools = { navController.navigate("tools") }
                 )
             }
             composable("files") {
