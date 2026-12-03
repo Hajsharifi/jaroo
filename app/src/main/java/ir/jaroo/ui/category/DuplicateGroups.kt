@@ -3,6 +3,7 @@ package ir.jaroo.ui.category
 import ir.jaroo.data.db.entity.ScannedFile
 import ir.jaroo.scan.detect.FileCategory
 import ir.jaroo.scan.detect.NearDuplicateDetector
+import ir.jaroo.storage.BestDuplicate
 
 /** One cluster of copies with the copy the advisor recommends keeping. */
 data class DuplicateGroupView(
@@ -61,13 +62,9 @@ object DuplicateGroups {
                 cluster.mapNotNull { byPath[it] }.takeIf { it.size >= 2 }
             }
             .map { group ->
-                val keep = group.maxWithOrNull(
-                    compareBy(
-                        { it.sizeBytes },
-                        { (it.width ?: 0).toLong() * (it.height ?: 0) },
-                        { -it.id }
-                    )
-                ) ?: group.first()
+                // Near copies differ in sharpness, not just size; keep the one
+                // that actually looks best.
+                val keep = BestDuplicate.best(group) ?: group.first()
                 DuplicateGroupView(members = group, keepId = keep.id)
             }
             .sortedByDescending { it.bytes }

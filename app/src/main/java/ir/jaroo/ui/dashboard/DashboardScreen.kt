@@ -50,7 +50,8 @@ import kotlin.math.roundToInt
 fun DashboardScreen(
     onNavigateToCategory: (String) -> Unit,
     onNavigateToFiles: () -> Unit = {},
-    onNavigateToAppStorage: () -> Unit = {}
+    onNavigateToAppStorage: () -> Unit = {},
+    onNavigateToTools: () -> Unit = {}
 ) {
     val vm: DashboardViewModel = viewModel()
     val state by vm.state.collectAsStateWithLifecycle()
@@ -65,7 +66,9 @@ fun DashboardScreen(
         item { StorageCard(state, onScan = { vm.startScan() }) }
         item { FilesEntryCard(onClick = onNavigateToFiles) }
         item { AppStorageEntryCard(onClick = onNavigateToAppStorage) }
+        item { ToolsEntryCard(onClick = onNavigateToTools) }
         item { TrendCard(state.trend) }
+        item { ForecastCard(state.forecast) }
         if (state.categories.isEmpty()) {
             item { EmptyState(state.hasCompletedScan) }
         } else {
@@ -306,6 +309,37 @@ private fun TrendCard(trend: List<TrendPoint>) {
 }
 
 @Composable
+private fun ForecastCard(forecast: ir.jaroo.storage.StorageForecast) {
+    val days = forecast.daysUntilFull ?: return
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text("پیش‌بینی حافظه", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.size(4.dp))
+            Text(
+                if (days <= 0) {
+                    "حافظه تقریباً پر است؛ یک پاک‌سازی لازم است."
+                } else {
+                    "با این روند، حدود ${days.toPersianDigits()} روز دیگر حافظه پر می‌شود."
+                },
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (forecast.dailyGrowthBytes > 0) {
+                Spacer(Modifier.size(4.dp))
+                Text(
+                    "رشد روزانه: حدود ${forecast.dailyGrowthBytes.formatBytesPrecise()}",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun FilesEntryCard(onClick: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -350,6 +384,33 @@ private fun AppStorageEntryCard(onClick: () -> Unit) {
                 Spacer(Modifier.size(2.dp))
                 Text(
                     "ببین کدام برنامه بیشترین داده و کش را دارد",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text("›", fontSize = 22.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun ToolsEntryCard(onClick: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("🧰", fontSize = 24.sp)
+            Spacer(Modifier.size(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("ابزارها", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.size(2.dp))
+                Text(
+                    "نقشهٔ حافظه، تحلیل عکس، جست‌وجو با رنگ و مکان",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

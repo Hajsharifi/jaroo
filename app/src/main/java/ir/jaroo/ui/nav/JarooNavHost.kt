@@ -39,6 +39,12 @@ import ir.jaroo.ui.models.ModelsScreen
 import ir.jaroo.ui.search.IndexBrowserScreen
 import ir.jaroo.ui.search.SearchScreen
 import ir.jaroo.ui.settings.SettingsScreen
+import ir.jaroo.ui.tools.AutoTagScreen
+import ir.jaroo.ui.tools.ColorSearchScreen
+import ir.jaroo.ui.tools.LocationSearchScreen
+import ir.jaroo.ui.tools.PhotoInsightsScreen
+import ir.jaroo.ui.tools.StorageMapScreen
+import ir.jaroo.ui.tools.ToolsScreen
 import ir.jaroo.ui.trash.TrashScreen
 
 private data class Tab(val route: String, val label: String, val emoji: String)
@@ -62,7 +68,10 @@ fun JarooNavHost(
     val currentRoute = backStack?.destination?.route
     val showBar = currentRoute == null ||
         !(currentRoute.startsWith("category") || currentRoute == "files" ||
-            currentRoute == "guide" || currentRoute == "appstorage")
+            currentRoute == "guide" || currentRoute == "appstorage" ||
+            currentRoute == "tools" || currentRoute == "storage-map" ||
+            currentRoute == "photo-insights" || currentRoute == "color-search" ||
+            currentRoute == "location-search" || currentRoute == "auto-tags")
 
     LaunchedEffect(initialRoute) {
         if (!initialRoute.isNullOrBlank()) {
@@ -133,7 +142,8 @@ fun JarooNavHost(
                 DashboardScreen(
                     onNavigateToCategory = { tag -> navController.navigate("category/$tag") },
                     onNavigateToFiles = { navController.navigate("files") },
-                    onNavigateToAppStorage = { navController.navigate("appstorage") }
+                    onNavigateToAppStorage = { navController.navigate("appstorage") },
+                    onNavigateToTools = { navController.navigate("tools") }
                 )
             }
             composable("files") {
@@ -167,6 +177,31 @@ fun JarooNavHost(
             }
             composable("appstorage") {
                 AppStorageScreen(onBack = { navController.popBackStack() })
+            }
+            composable("tools") {
+                ToolsScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenStorageMap = { navController.navigate("storage-map") },
+                    onOpenPhotoInsights = { navController.navigate("photo-insights") },
+                    onOpenColorSearch = { navController.navigate("color-search") },
+                    onOpenLocationSearch = { navController.navigate("location-search") },
+                    onOpenAutoTags = { navController.navigate("auto-tags") }
+                )
+            }
+            composable("storage-map") {
+                StorageMapScreen(onBack = { navController.popBackStack() })
+            }
+            composable("photo-insights") {
+                PhotoInsightsScreen(onBack = { navController.popBackStack() })
+            }
+            composable("color-search") {
+                ColorSearchScreen(onBack = { navController.popBackStack() })
+            }
+            composable("location-search") {
+                LocationSearchScreen(onBack = { navController.popBackStack() })
+            }
+            composable("auto-tags") {
+                AutoTagScreen(onBack = { navController.popBackStack() })
             }
         }
     }

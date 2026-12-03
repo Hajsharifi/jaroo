@@ -14,14 +14,22 @@ import ir.jaroo.data.repo.ScanRepository
 import ir.jaroo.data.repo.SettingsRepository
 import ir.jaroo.data.repo.TrashRepository
 import ir.jaroo.di.DatabaseModule
+import ir.jaroo.photo.PhotoSource
 import ir.jaroo.scan.FileKind
+import ir.jaroo.scan.detect.FileCategory
+import ir.jaroo.search.MetadataFilter
+import ir.jaroo.search.MetadataQuery
+import ir.jaroo.search.MetadataQueryParser
 import ir.jaroo.search.SearchKind
 import ir.jaroo.search.SearchRanker
+import ir.jaroo.storage.FolderGrowth
+import ir.jaroo.storage.FolderGrowthCalculator
 import ir.jaroo.search.SimilarItem
 import ir.jaroo.search.SimilarState
 import ir.jaroo.search.VectorCache
 import ir.jaroo.trash.AndroidMediaStoreNotifier
 import ir.jaroo.trash.TrashManager
+import ir.jaroo.ui.category.DuplicateGroups
 import ir.jaroo.util.FileActions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,6 +48,7 @@ data class FilesUiState(
     val display: List<ScannedFile> = emptyList(),
     val folders: List<FolderSummary> = emptyList(),
     val changes: ScanChanges = ScanChanges(),
+    val growth: List<FolderGrowth> = emptyList(),
     val kind: FileKind? = null,
     val sort: FileSort = FileSort.SIZE,
     val query: String = "",
@@ -49,6 +58,12 @@ data class FilesUiState(
     val pinnedPaths: Set<String> = emptySet(),
     val selectedIds: Set<Long> = emptySet(),
     val lastTrashIds: List<Long> = emptyList(),
+    val sourceFilter: PhotoSource? = null,
+    val sourcePaths: Map<String, Set<String>> = emptyMap(),
+    val smartSearch: Boolean = false,
+    val parsedQuery: MetadataQuery? = null,
+    val qualityByPath: Map<String, Int> = emptyMap(),
+    val duplicatePaths: Set<String> = emptySet(),
     val message: String? = null
 ) {
     val totalBytes: Long
@@ -110,14 +125,33 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
                 scanRepo.getPreviousSession()?.let { fileRepo.getAllFilesBySession(it.id) }
             }
             val pinned = runCatching { settings.pinnedPaths.first() }.getOrDefault(emptySet())
+            val metadata = withContext(Dispatchers.IO) { db.photoMetadataDao().all() }
+            val sourcePaths = metadata
+                .filter { !it.source.isNullOrBlank() }
+                .groupBy { it.source!! }
+                .mapValues { entry -> entry.value.mapTo(mutableSetOf()) { it.path } }
+            val qualityByPath = metadata.mapNotNull { meta ->
+                meta.qualityScore?.let { meta.path to it }
+            }.toMap()
+            val duplicatePaths = withContext(Dispatchers.Default) {
+                DuplicateGroups.build(all, FileCategory.DUPLICATE_EXACT.name)
+                    .flatMap { group -> group.members }
+                    .mapTo(mutableSetOf()) { it.path }
+            }
 
             _state.value = _state.value.copy(
                 loading = false,
                 all = all,
                 folders = FileBrowser.folders(all),
                 changes = previous?.let { FileBrowser.changes(it, all) } ?: ScanChanges(),
+                growth = withContext(Dispatchers.Default) {
+                    FolderGrowthCalculator.compare(previous.orEmpty(), all)
+                },
                 hasPrevious = previous != null,
                 pinnedPaths = pinned,
+                sourcePaths = sourcePaths,
+                qualityByPath = qualityByPath,
+                duplicatePaths = duplicatePaths,
                 selectedIds = _state.value.selectedIds.filter { id -> all.any { it.id == id } }.toSet()
             )
             recompute()
@@ -135,7 +169,19 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setQuery(query: String) {
-        _state.value = _state.value.copy(query = query)
+        val parsed = if (_state.value.smartSearch) MetadataQueryParser.parse(query) else null
+        _state.value = _state.value.copy(query = query, parsedQuery = parsed)
+        recompute()
+    }
+
+    fun setSmartSearch(enabled: Boolean) {
+        val parsed = if (enabled) MetadataQueryParser.parse(_state.value.query) else null
+        _state.value = _state.value.copy(smartSearch = enabled, parsedQuery = parsed)
+        recompute()
+    }
+
+    fun setSourceFilter(source: PhotoSource?) {
+        _state.value = _state.value.copy(sourceFilter = source)
         recompute()
     }
 
@@ -329,7 +375,19 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun recompute() {
         val current = _state.value
-        val visible = FileBrowser.visible(current.all, current.kind, current.query, current.folder)
+        val sourceFiltered = current.sourceFilter?.let { source ->
+            val paths = current.sourcePaths[source.name] ?: emptySet()
+            current.all.filter { it.path in paths }
+        } ?: current.all
+        val smartFiltered = if (current.smartSearch) {
+            current.parsedQuery?.let { query ->
+                MetadataFilter.apply(sourceFiltered, query, current.duplicatePaths)
+            } ?: sourceFiltered
+        } else {
+            sourceFiltered
+        }
+        val nameQuery = if (current.smartSearch) "" else current.query
+        val visible = FileBrowser.visible(smartFiltered, current.kind, nameQuery, current.folder)
         _state.value = current.copy(display = FileBrowser.sorted(visible, current.sort))
     }
 }

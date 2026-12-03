@@ -15,7 +15,8 @@ class DuplicateGroupsTest {
         hashFull: String? = null,
         phash: Long? = null,
         width: Int? = 100,
-        height: Int? = 100
+        height: Int? = 100,
+        blur: Double? = null
     ) = ScannedFile(
         id = id,
         path = path,
@@ -28,6 +29,7 @@ class DuplicateGroupsTest {
         durationMs = null,
         hashFull = hashFull,
         perceptualHash = phash,
+        blurScore = blur,
         scanSessionId = 1
     )
 
@@ -60,6 +62,18 @@ class DuplicateGroupsTest {
         assertEquals(1, groups.size)
         assertEquals(2L, groups.single().keepId)
         assertTrue(groups.single().members.any { it.id == 1L })
+    }
+
+    @Test
+    fun nearGroupsPreferTheSharperCopy() {
+        val files = listOf(
+            file(1, "/a.jpg", size = 90_000, phash = 0L, width = 4000, height = 3000, blur = 10.0),
+            file(2, "/b.jpg", size = 90_000, phash = 2L, width = 4000, height = 3000, blur = 200.0)
+        )
+
+        val groups = DuplicateGroups.build(files, FileCategory.DUPLICATE_NEAR.name)
+
+        assertEquals(2L, groups.single().keepId)
     }
 
     @Test

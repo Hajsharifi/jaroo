@@ -1,6 +1,8 @@
 package ir.jaroo.ui.components
 
 import android.content.Context
+import android.graphics.BitmapFactory
+import android.os.Environment
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -21,7 +23,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import android.content.Intent
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -55,8 +59,11 @@ import coil.decode.VideoFrameDecoder
 import coil.request.ImageRequest
 import ir.jaroo.ai.FileExplainInput
 import ir.jaroo.ai.FileExplainer
+import ir.jaroo.photo.PixelArt
 import ir.jaroo.search.SimilarItem
 import ir.jaroo.search.SimilarState
+import ir.jaroo.search.VideoSampler
+import ir.jaroo.storage.ZipExtractor
 import ir.jaroo.util.FileActions
 import ir.jaroo.util.formatBytesPrecise
 import ir.jaroo.util.toPersianDigits
@@ -156,6 +163,7 @@ fun MediaPreviewDialog(
     durationMs: Long? = null,
     modifiedEpochMs: Long? = null,
     blurScore: Double? = null,
+    qualityScore: Int? = null,
     pinned: Boolean = false,
     onTogglePin: (() -> Unit)? = null,
     similar: SimilarState? = null,
@@ -167,6 +175,13 @@ fun MediaPreviewDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var actionMessage by remember(name) { mutableStateOf<String?>(null) }
+    var showPixelArt by remember(name) { mutableStateOf(false) }
+    val lowerMimeType = mimeType?.lowercase()
+    val isPhoto = lowerMimeType?.startsWith("image/") == true
+    val isVideo = lowerMimeType?.startsWith("video/") == true
+    val isZip = lowerMimeType == "application/zip" || name.endsWith(".zip", ignoreCase = true)
+    val isApk = lowerMimeType == "application/vnd.android.package-archive" ||
+        name.endsWith(".apk", ignoreCase = true)
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -248,6 +263,7 @@ fun MediaPreviewDialog(
                         ) {
                             InfoBadge(previewKindLabel(kind))
                             blurScore?.let { InfoBadge("تیزی: ${it.roundToInt().toPersianDigits()}") }
+                            qualityScore?.let { InfoBadge("کیفیت: ${it.toPersianDigits()}") }
                         }
                         Spacer(Modifier.size(6.dp))
                         Text(
@@ -353,6 +369,86 @@ fun MediaPreviewDialog(
                                     }
                                 }
                             ) { Text("zip", fontSize = 11.sp) }
+                            if (isPhoto) {
+                                TextButton(onClick = { showPixelArt = true }) {
+                                    Text("پیکسل‌آرت", fontSize = 11.sp)
+                                }
+                            }
+                            if (isVideo) {
+                                TextButton(
+                                    onClick = {
+                                        scope.launch {
+                                            actionMessage = "در حال ساخت کاور…"
+                                            val bytes = withContext(Dispatchers.IO) {
+                                                VideoSampler.frameJpeg(path)
+                                            }
+                                            if (bytes == null) {
+                                                actionMessage = "کاور ساخته نشد."
+                                                return@launch
+                                            }
+                                            val dir = File(
+                                                Environment.getExternalStoragePublicDirectory(
+                                                    Environment.DIRECTORY_PICTURES
+                                                ),
+                                                "Jaroo covers"
+                                            )
+                                            dir.mkdirs()
+                                            val dest = File(
+                                                dir,
+                                                name.substringBeforeLast('.') + "-cover.jpg"
+                                            )
+                                            val ok = withContext(Dispatchers.IO) {
+                                                runCatching { dest.writeBytes(bytes); true }
+                                                    .getOrDefault(false)
+                                            }
+                                            actionMessage = if (ok) {
+                                                "کاور ذخیره شد: ${dest.absolutePath}"
+                                            } else {
+                                                "ذخیرهٔ کاور ممکن نشد."
+                                            }
+                                        }
+                                    }
+                                ) { Text("ذخیرهٔ کاور", fontSize = 11.sp) }
+                            }
+                            if (isZip) {
+                                TextButton(
+                                    onClick = {
+                                        scope.launch {
+                                            actionMessage = "در حال استخراج…"
+                                            val dir = File(
+                                                Environment.getExternalStoragePublicDirectory(
+                                                    Environment.DIRECTORY_DOWNLOADS
+                                                ),
+                                                name.substringBeforeLast('.')
+                                            )
+                                            val result = withContext(Dispatchers.IO) {
+                                                ZipExtractor.extract(File(path), dir)
+                                            }
+                                            actionMessage = if (result.failed > 0) {
+                                                "استخراج ناموفق بود."
+                                            } else {
+                                                "${result.extracted} فایل استخراج شد: ${dir.absolutePath}"
+                                            }
+                                        }
+                                    }
+                                ) { Text("استخراج", fontSize = 11.sp) }
+                            }
+                            if (isApk) {
+                                TextButton(
+                                    onClick = {
+                                        val intent = FileActions.openIntent(
+                                            context,
+                                            File(path),
+                                            "application/vnd.android.package-archive"
+                                        )
+                                        if (intent == null) {
+                                            actionMessage = "نصب ممکن نشد."
+                                        } else {
+                                            runCatching { context.startActivity(intent) }
+                                        }
+                                    }
+                                ) { Text("نصب", fontSize = 11.sp) }
+                            }
                             if (onTogglePin != null) {
                                 TextButton(onClick = onTogglePin) {
                                     Text(
@@ -423,6 +519,100 @@ fun MediaPreviewDialog(
             }
         }
     }
+
+    if (showPixelArt) {
+        PixelArtDialog(
+            path = path,
+            name = name,
+            onDismiss = { showPixelArt = false },
+            onSaved = { actionMessage = it }
+        )
+    }
+}
+
+@Composable
+private fun PixelArtDialog(
+    path: String,
+    name: String,
+    onDismiss: () -> Unit,
+    onSaved: (String) -> Unit
+) {
+    var size by remember { mutableStateOf(32) }
+    var palette by remember { mutableStateOf(16) }
+    val scope = rememberCoroutineScope()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("پیکسل‌آرت") },
+        text = {
+            Column {
+                Text("اندازه", fontSize = 12.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(16, 32, 64).forEach { option ->
+                        FilterChip(
+                            selected = size == option,
+                            onClick = { size = option },
+                            label = { Text(option.toString(), fontSize = 11.sp) }
+                        )
+                    }
+                }
+                Spacer(Modifier.size(8.dp))
+                Text("تعداد رنگ", fontSize = 12.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(8, 16, 32).forEach { option ->
+                        FilterChip(
+                            selected = palette == option,
+                            onClick = { palette = option },
+                            label = { Text(option.toString(), fontSize = 11.sp) }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val bitmap = BitmapFactory.decodeFile(path)
+                                    ?: return@runCatching null
+                                val art = PixelArt.render(bitmap, size, palette)
+                                bitmap.recycle()
+                                val dir = File(
+                                    Environment.getExternalStoragePublicDirectory(
+                                        Environment.DIRECTORY_PICTURES
+                                    ),
+                                    "Jaroo pixel art"
+                                )
+                                dir.mkdirs()
+                                val dest = File(
+                                    dir,
+                                    name.substringBeforeLast('.') + "-pixel.png"
+                                )
+                                dest.outputStream().use {
+                                    art.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                                }
+                                art.recycle()
+                                dest.absolutePath
+                            }.getOrNull()
+                        }
+                        onSaved(
+                            if (result != null) {
+                                "پیکسل‌آرت ذخیره شد: $result"
+                            } else {
+                                "ساخت پیکسل‌آرت ممکن نشد."
+                            }
+                        )
+                        onDismiss()
+                    }
+                }
+            ) { Text("ذخیره") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("انصراف") }
+        }
+    )
 }
 
 private fun previewKindLabel(kind: String?): String = when (kind) {

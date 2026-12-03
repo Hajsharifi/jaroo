@@ -12,6 +12,7 @@ import ir.jaroo.di.DatabaseModule
 import ir.jaroo.scan.ScanProgressBus
 import ir.jaroo.scan.metadata.AndroidStorageStatsProvider
 import ir.jaroo.service.ScanService
+import ir.jaroo.storage.StorageForecastCalculator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -67,6 +68,12 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 )
             }
 
+            val forecast = StorageForecastCalculator.forecast(
+                points = sessions.map { it.startedAt to it.bytesScanned },
+                totalBytes = storage.totalBytes,
+                nowMs = System.currentTimeMillis()
+            )
+
             val previous = _state.value
             _state.value = DashboardStateBuilder.build(
                 storage = storage,
@@ -79,7 +86,8 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                     ?: (latest != null && !latest.isCompleted && !latest.isCancelled)
             ).copy(
                 progress = previous.progress,
-                trend = StorageTrend.build(sessions)
+                trend = StorageTrend.build(sessions),
+                forecast = forecast
             )
         }
     }

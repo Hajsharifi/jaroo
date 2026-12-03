@@ -115,6 +115,45 @@ object JarooMigrations {
         }
     }
 
+    /**
+     * Version 5 adds per-photo insights and zero-shot tags. Both are additive
+     * tables keyed by path, so no existing row is touched.
+     */
+    val MIGRATION_4_5 = object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `photo_metadata` (" +
+                    "`path` TEXT NOT NULL, " +
+                    "`dominantColors` TEXT, " +
+                    "`latitude` REAL, " +
+                    "`longitude` REAL, " +
+                    "`source` TEXT, " +
+                    "`qualityScore` INTEGER, " +
+                    "`cameraMake` TEXT, " +
+                    "`sizeBytes` INTEGER NOT NULL, " +
+                    "`modifiedEpochMs` INTEGER NOT NULL, " +
+                    "`updatedAt` INTEGER NOT NULL, " +
+                    "PRIMARY KEY(`path`))"
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `photo_tags` (" +
+                    "`path` TEXT NOT NULL, " +
+                    "`tag` TEXT NOT NULL, " +
+                    "`score` REAL NOT NULL, " +
+                    "PRIMARY KEY(`path`, `tag`))"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_photo_tags_tag` " +
+                    "ON `photo_tags` (`tag`)"
+            )
+        }
+    }
+
     /** Every migration the app knows, in order. */
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+    val ALL: Array<Migration> = arrayOf(
+        MIGRATION_1_2,
+        MIGRATION_2_3,
+        MIGRATION_3_4,
+        MIGRATION_4_5
+    )
 }

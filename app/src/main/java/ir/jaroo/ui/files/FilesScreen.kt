@@ -48,7 +48,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ir.jaroo.data.db.entity.ScannedFile
+import ir.jaroo.photo.PhotoSource
 import ir.jaroo.scan.FileKind
+import ir.jaroo.search.MetadataQuery
+import ir.jaroo.storage.FolderGrowth
 import ir.jaroo.ui.components.MediaPreviewDialog
 import ir.jaroo.ui.components.MediaThumb
 import ir.jaroo.util.formatBytesPrecise
@@ -75,13 +78,47 @@ fun FilesScreen(onBack: () -> Unit = {}) {
             )
         }
 
-        OutlinedTextField(
-            value = state.query,
-            onValueChange = vm::setQuery,
+        Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            singleLine = true,
-            placeholder = { Text("جست‌وجوی نام فایل…", fontSize = 12.sp) }
-        )
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            OutlinedTextField(
+                value = state.query,
+                onValueChange = vm::setQuery,
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                placeholder = {
+                    Text(
+                        if (state.smartSearch) {
+                            "مثلاً: عکس‌های بزرگ‌تر از ۵ مگابایت از پارسال"
+                        } else {
+                            "جست‌وجوی نام فایل…"
+                        },
+                        fontSize = 12.sp
+                    )
+                }
+            )
+            FilterChip(
+                selected = state.smartSearch,
+                onClick = { vm.setSmartSearch(!state.smartSearch) },
+                label = { Text("هوشمند", fontSize = 10.sp) }
+            )
+        }
+
+        if (state.smartSearch) {
+            state.parsedQuery?.let { query ->
+                val summary = metadataSummary(query)
+                if (summary.isNotBlank()) {
+                    Text(
+                        summary,
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
+                    )
+                }
+            }
+        }
 
         ModeRow(state.mode, vm::setMode)
 
@@ -115,7 +152,8 @@ fun FilesScreen(onBack: () -> Unit = {}) {
                 onToggleSelect = vm::toggleSelect,
                 onZip = vm::zipSelected,
                 onShare = vm::shareSelected,
-                onClearSelection = vm::clearSelection
+                onClearSelection = vm::clearSelection,
+                onSource = vm::setSourceFilter
             )
             BrowserMode.FOLDERS -> FoldersContent(state, onOpenFolder = vm::setFolder)
             BrowserMode.CHANGES -> ChangesContent(state)
@@ -135,6 +173,7 @@ fun FilesScreen(onBack: () -> Unit = {}) {
             durationMs = file.durationMs,
             modifiedEpochMs = file.lastModifiedEpochMs,
             blurScore = file.blurScore,
+            qualityScore = state.qualityByPath[file.path],
             pinned = file.path in state.pinnedPaths,
             onTogglePin = { vm.togglePin(file.path) },
             similar = similar,
@@ -199,7 +238,8 @@ private fun ColumnScope.FilesContent(
     onToggleSelect: (Long) -> Unit,
     onZip: () -> Unit,
     onShare: () -> Unit,
-    onClearSelection: () -> Unit
+    onClearSelection: () -> Unit,
+    onSource: (PhotoSource?) -> Unit
 ) {
     if (state.selectionMode) {
         Row(
@@ -218,6 +258,35 @@ private fun ColumnScope.FilesContent(
             TextButton(onClick = onClearSelection) { Text("لغو", fontSize = 11.sp) }
         }
     }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        FilterChip(
+            selected = state.sourceFilter == null,
+            onClick = { onSource(null) },
+            label = { Text("همه", fontSize = 10.sp) }
+        )
+        FilterChip(
+            selected = state.sourceFilter == PhotoSource.CAMERA,
+            onClick = { onSource(PhotoSource.CAMERA) },
+            label = { Text("دوربین", fontSize = 10.sp) }
+        )
+        FilterChip(
+            selected = state.sourceFilter == PhotoSource.SCREENSHOT,
+            onClick = { onSource(PhotoSource.SCREENSHOT) },
+            label = { Text("اسکرین‌شات", fontSize = 10.sp) }
+        )
+        FilterChip(
+            selected = state.sourceFilter == PhotoSource.DOWNLOAD,
+            onClick = { onSource(PhotoSource.DOWNLOAD) },
+            label = { Text("دانلود", fontSize = 10.sp) }
+        )
+    }
+
     if (state.availableKinds.size > 1 || state.kind != null) {
         Row(
             modifier = Modifier
@@ -431,6 +500,49 @@ private fun ColumnScope.ChangesContent(state: FilesUiState) {
             ChangeHeader("بزرگ‌شده", state.changes.grown.size, "همان فایل، با حجم بیشتر")
         }
         items(state.changes.grown, key = { "grown-${it.id}" }) { ChangeRow(it) }
+
+        item {
+            ChangeHeader(
+                "رشد پوشه‌ها",
+                state.growth.size,
+                "پوشه‌هایی که بین دو اسکن بزرگ‌تر یا کوچک‌تر شده‌اند"
+            )
+        }
+        items(state.growth.take(12), key = { "growth-${it.path}" }) { GrowthRow(it) }
+    }
+}
+
+@Composable
+private fun GrowthRow(growth: FolderGrowth) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("📁", fontSize = 18.sp)
+        Spacer(Modifier.size(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                growth.name,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                "تازه ${growth.addedCount.toPersianDigits()} · " +
+                    "حذف ${growth.removedCount.toPersianDigits()}",
+                fontSize = 10.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Text(
+            (if (growth.deltaBytes >= 0) "+" else "") + growth.deltaBytes.formatBytesPrecise(),
+            fontSize = 11.sp,
+            color = if (growth.deltaBytes >= 0) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.primary
+            }
+        )
     }
 }
 
@@ -473,6 +585,22 @@ private fun ChangeRow(file: ScannedFile) {
             )
         }
     }
+}
+
+private fun metadataSummary(query: MetadataQuery): String {
+    val parts = mutableListOf<String>()
+    if (query.kinds.isNotEmpty()) {
+        parts += query.kinds.joinToString("، ") { fileKindLabel(it.name) }
+    }
+    query.minBytes?.let { parts += "بزرگ‌تر از ${it.formatBytesPrecise()}" }
+    query.maxBytes?.let { parts += "کوچک‌تر از ${it.formatBytesPrecise()}" }
+    if (query.modifiedAfter != null) parts += "تاریخ‌دار"
+    if (query.blurry) parts += "تار"
+    if (query.duplicate) parts += "تکراری"
+    if (query.screenshot) parts += "اسکرین‌شات"
+    query.folderContains?.let { parts += "پوشهٔ $it" }
+    query.text?.let { parts += "«$it»" }
+    return parts.joinToString(" · ")
 }
 
 @Composable

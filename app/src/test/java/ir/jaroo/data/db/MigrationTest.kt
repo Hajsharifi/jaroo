@@ -4,6 +4,8 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import ir.jaroo.data.db.entity.EmptyFolder
+import ir.jaroo.data.db.entity.PhotoMetadata
+import ir.jaroo.data.db.entity.PhotoTag
 import ir.jaroo.data.db.entity.ScannedFile
 import ir.jaroo.data.db.entity.SemanticMeta
 import ir.jaroo.data.db.entity.SemanticVector
@@ -59,7 +61,7 @@ class MigrationTest {
         assertEquals("/sdcard/Download/gone.zip", trash!!.originalPath)
         assertEquals(TrashState.TRASHED, trash.state)
 
-        assertEquals(4, userVersion(db))
+        assertEquals(5, userVersion(db))
     }
 
     @Test
@@ -77,7 +79,7 @@ class MigrationTest {
         assertEquals(TrashState.RESTORED, restored.state)
         assertTrue(restored.isRestored)
 
-        assertEquals(4, userVersion(db))
+        assertEquals(5, userVersion(db))
     }
 
     @Test
@@ -90,7 +92,7 @@ class MigrationTest {
         val file = runBlocking { db.fileDao().getById(1) }!!
         assertEquals("/sdcard/DCIM/keep.jpg", file.path)
         assertEquals("PHOTO", file.kind)
-        assertEquals(4, userVersion(db))
+        assertEquals(5, userVersion(db))
 
         val folderId = runBlocking {
             db.emptyFolderDao().insert(
@@ -131,12 +133,35 @@ class MigrationTest {
     }
 
     @Test
+    fun upgradeFromVersionFourAddsPhotoInsightTables() = runBlocking {
+        val name = "migration-photo.db"
+        createDatabase(name, version = 4)
+
+        val db = open(name)
+
+        assertEquals(5, userVersion(db))
+        db.photoMetadataDao().upsert(
+            PhotoMetadata(
+                path = "/sdcard/DCIM/keep.jpg",
+                dominantColors = "#112233,#445566",
+                source = "CAMERA",
+                qualityScore = 80
+            )
+        )
+        assertEquals(1, db.photoMetadataDao().count())
+        assertEquals("CAMERA", db.photoMetadataDao().get("/sdcard/DCIM/keep.jpg")?.source)
+
+        db.photoTagDao().upsertAll(listOf(PhotoTag("/sdcard/DCIM/keep.jpg", "ساحل", 0.8f)))
+        assertEquals(listOf("ساحل"), db.photoTagDao().allTags())
+    }
+
+    @Test
     fun freshInstallCreatesUsableDatabase() = runBlocking {
         val name = "migration-fresh.db"
         context.deleteDatabase(name)
 
         val db = open(name)
-        assertEquals(4, userVersion(db))
+        assertEquals(5, userVersion(db))
         assertEquals(0, db.semanticDao().count())
 
         val id = db.fileDao().insert(

@@ -2,6 +2,7 @@ package ir.jaroo.ui.dashboard
 
 import ir.jaroo.scan.metadata.StorageSummary
 import ir.jaroo.scan.ScanProgress
+import ir.jaroo.storage.StorageForecast
 
 /** One recommendation category as shown on the dashboard. */
 data class CategorySummary(
@@ -29,7 +30,8 @@ data class DashboardState(
     val hasCompletedScan: Boolean = false,
     val scanning: Boolean = false,
     val progress: ScanProgress? = null,
-    val trend: List<TrendPoint> = emptyList()
+    val trend: List<TrendPoint> = emptyList(),
+    val forecast: StorageForecast = StorageForecast(0, null)
 )
 
 /** Builds dashboard state from raw inputs. Pure so it is easy to test. */
