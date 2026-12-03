@@ -25,6 +25,11 @@ object SettingsKeys {
     val AUTO_PURGE_DAYS = intPreferencesKey("auto_purge_days")
     val AUTO_PURGE_ENABLED = booleanPreferencesKey("auto_purge_enabled")
     val THEME_MODE = intPreferencesKey("theme_mode")
+    val PINNED_PATHS = stringSetPreferencesKey("pinned_paths")
+    val SEARCH_HISTORY = stringPreferencesKey("search_history")
+    val INDEX_DIMENSION = intPreferencesKey("index_dimension")
+    val SCAN_REMINDER_ENABLED = booleanPreferencesKey("scan_reminder_enabled")
+    val SCAN_REMINDER_DAYS = intPreferencesKey("scan_reminder_days")
     val FIRST_RUN_COMPLETE = booleanPreferencesKey("first_run_complete")
     val ALL_FILES_ACCESS_GRANTED = booleanPreferencesKey("all_files_access_granted")
     val SCAN_PHASE = stringPreferencesKey("scan_phase")
@@ -49,6 +54,9 @@ object SettingsDefaults {
     const val AUTO_PURGE_DAYS = 30
     const val AUTO_PURGE_ENABLED = false
     const val THEME_MODE = 0
+    const val INDEX_DIMENSION = 256
+    const val SCAN_REMINDER_ENABLED = false
+    const val SCAN_REMINDER_DAYS = 7
     const val FIRST_RUN_COMPLETE = false
     const val ALL_FILES_ACCESS_GRANTED = false
 }

@@ -1,6 +1,8 @@
 package ir.jaroo.ui.files
 
 import android.app.Application
+import android.content.Intent
+import android.os.Environment
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import ir.jaroo.ai.EmbeddingProvider
@@ -9,6 +11,7 @@ import ir.jaroo.data.db.JarooDatabase
 import ir.jaroo.data.db.entity.ScannedFile
 import ir.jaroo.data.repo.FileRepository
 import ir.jaroo.data.repo.ScanRepository
+import ir.jaroo.data.repo.SettingsRepository
 import ir.jaroo.data.repo.TrashRepository
 import ir.jaroo.di.DatabaseModule
 import ir.jaroo.scan.FileKind
@@ -19,10 +22,12 @@ import ir.jaroo.search.SimilarState
 import ir.jaroo.search.VectorCache
 import ir.jaroo.trash.AndroidMediaStoreNotifier
 import ir.jaroo.trash.TrashManager
+import ir.jaroo.util.FileActions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -41,10 +46,19 @@ data class FilesUiState(
     val folder: String? = null,
     val mode: BrowserMode = BrowserMode.FILES,
     val hasPrevious: Boolean = false,
+    val pinnedPaths: Set<String> = emptySet(),
+    val selectedIds: Set<Long> = emptySet(),
+    val lastTrashIds: List<Long> = emptyList(),
     val message: String? = null
 ) {
     val totalBytes: Long
         get() = all.sumOf { it.sizeBytes }
+
+    val selectedFiles: List<ScannedFile>
+        get() = display.filter { it.id in selectedIds }
+
+    val selectionMode: Boolean
+        get() = selectedIds.isNotEmpty()
 
     /** Kinds actually present in this scan, so the filter row stays short. */
     val availableKinds: List<FileKind>
@@ -59,6 +73,7 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
     private val fileRepo by lazy { FileRepository(db) }
     private val scanRepo by lazy { ScanRepository(db) }
     private val trashRepo by lazy { TrashRepository(db) }
+    private val settings by lazy { SettingsRepository(application) }
 
     private val trashManager by lazy {
         TrashManager(
@@ -94,13 +109,16 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
             val previous = withContext(Dispatchers.IO) {
                 scanRepo.getPreviousSession()?.let { fileRepo.getAllFilesBySession(it.id) }
             }
+            val pinned = runCatching { settings.pinnedPaths.first() }.getOrDefault(emptySet())
 
             _state.value = _state.value.copy(
                 loading = false,
                 all = all,
                 folders = FileBrowser.folders(all),
                 changes = previous?.let { FileBrowser.changes(it, all) } ?: ScanChanges(),
-                hasPrevious = previous != null
+                hasPrevious = previous != null,
+                pinnedPaths = pinned,
+                selectedIds = _state.value.selectedIds.filter { id -> all.any { it.id == id } }.toSet()
             )
             recompute()
         }
@@ -137,6 +155,7 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
                 trashManager.moveToTrash(listOf(file))
             }
             _state.value = _state.value.copy(
+                lastTrashIds = outcome.entryIds,
                 message = if (outcome.moved > 0) {
                     "به سبد بازیافت منتقل شد."
                 } else {
@@ -145,6 +164,87 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
             )
             if (outcome.moved > 0) load()
         }
+    }
+
+    fun undoTrash() {
+        val ids = _state.value.lastTrashIds
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { trashManager.restore(ids) }
+            _state.value = _state.value.copy(
+                lastTrashIds = emptyList(),
+                message = if (result.restored > 0) "بازگردانی شد." else "بازگردانی ممکن نشد."
+            )
+            load()
+        }
+    }
+
+    fun togglePin(path: String) {
+        viewModelScope.launch {
+            val pinned = withContext(Dispatchers.IO) { settings.togglePinnedPath(path) }
+            val current = _state.value.pinnedPaths
+            _state.value = _state.value.copy(
+                pinnedPaths = if (pinned) current + path else current - path,
+                message = if (pinned) "فایل نگه داشته شد." else "نشانهٔ نگه‌داشتن برداشته شد."
+            )
+        }
+    }
+
+    fun toggleSelect(id: Long) {
+        val current = _state.value.selectedIds
+        _state.value = _state.value.copy(
+            selectedIds = if (id in current) current - id else current + id
+        )
+    }
+
+    fun clearSelection() {
+        _state.value = _state.value.copy(selectedIds = emptySet())
+    }
+
+    fun zipSelected() {
+        val files = _state.value.selectedFiles
+        if (files.isEmpty()) return
+        viewModelScope.launch {
+            _state.value = _state.value.copy(message = "در حال ساخت zip…")
+            val destination = withContext(Dispatchers.IO) {
+                val dir = Environment.getExternalStoragePublicDirectory(
+                    Environment.DIRECTORY_DOWNLOADS
+                )
+                File(dir, FileActions.zipName(files.map { File(it.path) }))
+            }
+            val ok = withContext(Dispatchers.IO) {
+                FileActions.zip(files.map { File(it.path) }, destination)
+            }
+            _state.value = _state.value.copy(
+                selectedIds = emptySet(),
+                message = if (ok) {
+                    "zip ساخته شد: ${destination.absolutePath}"
+                } else {
+                    "ساخت zip ممکن نشد."
+                }
+            )
+        }
+    }
+
+    fun shareSelected() {
+        val files = _state.value.selectedFiles
+        if (files.isEmpty()) return
+        val mime = files.map { it.mimeType }.distinct().singleOrNull() ?: "*/*"
+        val intent = FileActions.shareManyIntent(
+            getApplication(),
+            files.map { File(it.path) },
+            mime
+        )
+        if (intent == null) {
+            _state.value = _state.value.copy(message = "اشتراک‌گذاری ممکن نشد.")
+            return
+        }
+        runCatching {
+            getApplication<Application>().startActivity(
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+        _state.value = _state.value.copy(selectedIds = emptySet())
     }
 
     fun clearMessage() {

@@ -3,6 +3,7 @@ package ir.jaroo.ui.components
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import android.content.Intent
 import androidx.compose.material3.Button
@@ -30,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,8 +57,12 @@ import ir.jaroo.ai.FileExplainInput
 import ir.jaroo.ai.FileExplainer
 import ir.jaroo.search.SimilarItem
 import ir.jaroo.search.SimilarState
+import ir.jaroo.util.FileActions
 import ir.jaroo.util.formatBytesPrecise
 import ir.jaroo.util.toPersianDigits
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /** One image loader that also understands video files (frame instead of error). */
@@ -149,12 +156,17 @@ fun MediaPreviewDialog(
     durationMs: Long? = null,
     modifiedEpochMs: Long? = null,
     blurScore: Double? = null,
+    pinned: Boolean = false,
+    onTogglePin: (() -> Unit)? = null,
     similar: SimilarState? = null,
     onFindSimilar: (() -> Unit)? = null,
     onOpenSimilar: ((SimilarItem) -> Unit)? = null,
     onDismiss: () -> Unit,
     onTrash: (() -> Unit)? = null
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var actionMessage by remember(name) { mutableStateOf<String?>(null) }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -291,6 +303,71 @@ fun MediaPreviewDialog(
                             TextButton(onClick = onFindSimilar) {
                                 Text("پیدا کردن مشابه", fontSize = 11.sp)
                             }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    val intent = FileActions.shareIntent(context, File(path), mimeType)
+                                    if (intent == null) {
+                                        actionMessage = "اشتراک‌گذاری ممکن نشد."
+                                    } else {
+                                        runCatching { context.startActivity(intent) }
+                                    }
+                                }
+                            ) { Text("اشتراک‌گذاری", fontSize = 11.sp) }
+                            TextButton(
+                                onClick = {
+                                    val intent = FileActions.openIntent(context, File(path), mimeType)
+                                    if (intent == null) {
+                                        actionMessage = "برنامه‌ای برای باز کردن پیدا نشد."
+                                    } else {
+                                        runCatching { context.startActivity(intent) }
+                                    }
+                                }
+                            ) { Text("باز کردن با", fontSize = 11.sp) }
+                            TextButton(
+                                onClick = {
+                                    scope.launch {
+                                        actionMessage = "در حال ساخت zip…"
+                                        val dir = android.os.Environment
+                                            .getExternalStoragePublicDirectory(
+                                                android.os.Environment.DIRECTORY_DOWNLOADS
+                                            )
+                                        val destination = File(
+                                            dir,
+                                            FileActions.zipName(listOf(File(path)))
+                                        )
+                                        val ok = withContext(Dispatchers.IO) {
+                                            FileActions.zip(listOf(File(path)), destination)
+                                        }
+                                        actionMessage = if (ok) {
+                                            "zip ساخته شد: ${destination.absolutePath}"
+                                        } else {
+                                            "ساخت zip ممکن نشد."
+                                        }
+                                    }
+                                }
+                            ) { Text("zip", fontSize = 11.sp) }
+                            if (onTogglePin != null) {
+                                TextButton(onClick = onTogglePin) {
+                                    Text(
+                                        if (pinned) "برداشتن نشانه" else "نگه‌داشتن",
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
+                        }
+                        actionMessage?.let { text ->
+                            Text(
+                                text,
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                         similar?.let { result ->
                             when {

@@ -49,7 +49,8 @@ import kotlin.math.roundToInt
 @Composable
 fun DashboardScreen(
     onNavigateToCategory: (String) -> Unit,
-    onNavigateToFiles: () -> Unit = {}
+    onNavigateToFiles: () -> Unit = {},
+    onNavigateToAppStorage: () -> Unit = {}
 ) {
     val vm: DashboardViewModel = viewModel()
     val state by vm.state.collectAsStateWithLifecycle()
@@ -63,6 +64,7 @@ fun DashboardScreen(
         item { HeaderBlock(state) }
         item { StorageCard(state, onScan = { vm.startScan() }) }
         item { FilesEntryCard(onClick = onNavigateToFiles) }
+        item { AppStorageEntryCard(onClick = onNavigateToAppStorage) }
         item { TrendCard(state.trend) }
         if (state.categories.isEmpty()) {
             item { EmptyState(state.hasCompletedScan) }
@@ -321,6 +323,33 @@ private fun FilesEntryCard(onClick: () -> Unit) {
                 Spacer(Modifier.size(2.dp))
                 Text(
                     "عکس، ویدیو، سند، آرشیو و بقیه — با فیلتر، جست‌وجو و مرتب‌سازی",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text("›", fontSize = 22.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun AppStorageEntryCard(onClick: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("📊", fontSize = 24.sp)
+            Spacer(Modifier.size(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("سهم اپ‌ها از حافظه", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.size(2.dp))
+                Text(
+                    "ببین کدام برنامه بیشترین داده و کش را دارد",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

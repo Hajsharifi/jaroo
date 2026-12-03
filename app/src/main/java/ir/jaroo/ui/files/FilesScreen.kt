@@ -1,7 +1,9 @@
 package ir.jaroo.ui.files
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -95,6 +97,9 @@ fun FilesScreen(onBack: () -> Unit = {}) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(message, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    if (state.lastTrashIds.isNotEmpty()) {
+                        TextButton(onClick = vm::undoTrash) { Text("بازگردانی") }
+                    }
                     TextButton(onClick = vm::clearMessage) { Text("باشه") }
                 }
             }
@@ -106,7 +111,11 @@ fun FilesScreen(onBack: () -> Unit = {}) {
                 onKind = vm::setKind,
                 onSort = vm::setSort,
                 onClearFolder = { vm.setFolder(null) },
-                onPreview = { preview = it }
+                onPreview = { preview = it },
+                onToggleSelect = vm::toggleSelect,
+                onZip = vm::zipSelected,
+                onShare = vm::shareSelected,
+                onClearSelection = vm::clearSelection
             )
             BrowserMode.FOLDERS -> FoldersContent(state, onOpenFolder = vm::setFolder)
             BrowserMode.CHANGES -> ChangesContent(state)
@@ -126,6 +135,8 @@ fun FilesScreen(onBack: () -> Unit = {}) {
             durationMs = file.durationMs,
             modifiedEpochMs = file.lastModifiedEpochMs,
             blurScore = file.blurScore,
+            pinned = file.path in state.pinnedPaths,
+            onTogglePin = { vm.togglePin(file.path) },
             similar = similar,
             onFindSimilar = if (file.kind == "PHOTO") {
                 { vm.findSimilar(file.path) }
@@ -184,8 +195,29 @@ private fun ColumnScope.FilesContent(
     onKind: (FileKind?) -> Unit,
     onSort: (FileSort) -> Unit,
     onClearFolder: () -> Unit,
-    onPreview: (ScannedFile) -> Unit
+    onPreview: (ScannedFile) -> Unit,
+    onToggleSelect: (Long) -> Unit,
+    onZip: () -> Unit,
+    onShare: () -> Unit,
+    onClearSelection: () -> Unit
 ) {
+    if (state.selectionMode) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                "${state.selectedIds.size.toPersianDigits()} انتخاب",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = onZip) { Text("zip", fontSize = 11.sp) }
+            TextButton(onClick = onShare) { Text("ارسال", fontSize = 11.sp) }
+            TextButton(onClick = onClearSelection) { Text("لغو", fontSize = 11.sp) }
+        }
+    }
     if (state.availableKinds.size > 1 || state.kind != null) {
         Row(
             modifier = Modifier
@@ -242,7 +274,15 @@ private fun ColumnScope.FilesContent(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             gridItems(state.display, key = { it.id }) { file ->
-                FileCell(file, onClick = { onPreview(file) })
+                FileCell(
+                    file = file,
+                    selected = file.id in state.selectedIds,
+                    pinned = file.path in state.pinnedPaths,
+                    onClick = {
+                        if (state.selectionMode) onToggleSelect(file.id) else onPreview(file)
+                    },
+                    onLongClick = { onToggleSelect(file.id) }
+                )
             }
         }
     }
@@ -257,13 +297,20 @@ private fun SortChip(label: String, selected: Boolean, onClick: () -> Unit) {
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FileCell(file: ScannedFile, onClick: () -> Unit) {
+private fun FileCell(
+    file: ScannedFile,
+    selected: Boolean,
+    pinned: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
     Box(
         modifier = Modifier
             .aspectRatio(1f)
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {
         MediaThumb(
             path = file.path,
@@ -271,6 +318,20 @@ private fun FileCell(file: ScannedFile, onClick: () -> Unit) {
             modifier = Modifier.fillMaxSize(),
             corner = 0.dp
         )
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0x662563EB))
+            )
+        }
+        if (pinned) {
+            Text(
+                "📌",
+                fontSize = 12.sp,
+                modifier = Modifier.align(Alignment.TopStart).padding(4.dp)
+            )
+        }
         Text(
             text = fileKindLabel(file.kind),
             fontSize = 8.sp,

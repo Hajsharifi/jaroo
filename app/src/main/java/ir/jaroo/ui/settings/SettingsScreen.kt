@@ -36,7 +36,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import ir.jaroo.util.toPersianDigits
 
 @Composable
-fun SettingsScreen() {
+fun SettingsScreen(onOpenGuide: () -> Unit = {}) {
     val vm: SettingsViewModel = viewModel()
     val state by vm.state.collectAsStateWithLifecycle()
 
@@ -54,6 +54,10 @@ fun SettingsScreen() {
     val backupReader = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let { restoreUri = it; confirmRestore = true } }
+
+    val csvWriter = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri -> uri?.let(vm::exportCsv) }
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
@@ -158,6 +162,52 @@ fun SettingsScreen() {
             }
         }
 
+        SettingsSection("جست‌وجوی معنایی") {
+            CycleRow(
+                title = "کیفیت ایندکس",
+                value = if (state.indexDimension >= 768) "بالا (۷۶۸ بُعد)" else "سریع (۲۵۶ بُعد)",
+                options = listOf(256, 768),
+                current = state.indexDimension,
+                onSelect = vm::setIndexDimension
+            )
+            Text(
+                "کیفیت بالا دقت بیشتری می‌دهد، ولی ایندکس حدود سه برابر بزرگ‌تر و " +
+                    "ساختش کندتر است. با تغییر کیفیت، ایندکس پاک و دوباره ساخته می‌شود.",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        SettingsSection("یادآور اسکن") {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("یادآوری دوره‌ای", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        "یک اعلان برای یادآوری اسکن؛ خودش اسکن را شروع نمی‌کند.",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = state.scanReminderEnabled,
+                    onCheckedChange = vm::setScanReminder
+                )
+            }
+            if (state.scanReminderEnabled) {
+                Divider()
+                CycleRow(
+                    title = "هر چند وقت یک‌بار",
+                    value = "${state.scanReminderDays.toPersianDigits()} روز",
+                    options = listOf(3, 7, 14, 30),
+                    current = state.scanReminderDays,
+                    onSelect = vm::setScanReminderDays
+                )
+            }
+        }
+
         SettingsSection("مدل هوش مصنوعی") {
             Text(
                 "وضعیت: ${if (state.modelInstalled) "مدل نصب و فعال است" else "مدلی نصب نشده"}",
@@ -209,6 +259,23 @@ fun SettingsScreen() {
                     modifier = Modifier.weight(1f)
                 ) { Text("بازیابی", fontSize = 12.sp) }
             }
+            Button(
+                onClick = { csvWriter.launch("jaroo-scan.csv") },
+                enabled = !state.busy,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+            ) { Text("خروجی CSV از نتیجهٔ اسکن", fontSize = 12.sp) }
+        }
+
+        SettingsSection("راهنما") {
+            Text(
+                "توضیح کوتاه هر بخش و قاعده‌های ایمنی جارو.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Button(
+                onClick = onOpenGuide,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+            ) { Text("باز کردن راهنما", fontSize = 12.sp) }
         }
 
         state.lastCrash?.let { crash ->

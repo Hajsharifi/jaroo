@@ -57,6 +57,28 @@ class SettingsRepository constructor(
     val themeMode: Flow<Int> =
         data.map { it[SettingsKeys.THEME_MODE] ?: SettingsDefaults.THEME_MODE }
 
+    val pinnedPaths: Flow<Set<String>> =
+        data.map { it[SettingsKeys.PINNED_PATHS] ?: emptySet() }
+
+    val searchHistory: Flow<List<String>> =
+        data.map { prefs ->
+            prefs[SettingsKeys.SEARCH_HISTORY]
+                ?.split('\n')
+                ?.filter { it.isNotBlank() }
+                ?: emptyList()
+        }
+
+    val indexDimension: Flow<Int> =
+        data.map { it[SettingsKeys.INDEX_DIMENSION] ?: SettingsDefaults.INDEX_DIMENSION }
+
+    val scanReminderEnabled: Flow<Boolean> =
+        data.map {
+            it[SettingsKeys.SCAN_REMINDER_ENABLED] ?: SettingsDefaults.SCAN_REMINDER_ENABLED
+        }
+
+    val scanReminderDays: Flow<Int> =
+        data.map { it[SettingsKeys.SCAN_REMINDER_DAYS] ?: SettingsDefaults.SCAN_REMINDER_DAYS }
+
     val firstRunComplete: Flow<Boolean> =
         data.map { it[SettingsKeys.FIRST_RUN_COMPLETE] ?: SettingsDefaults.FIRST_RUN_COMPLETE }
 
@@ -129,6 +151,38 @@ class SettingsRepository constructor(
 
     suspend fun setThemeMode(value: Int) {
         context.jarooSettings.edit { it[SettingsKeys.THEME_MODE] = value }
+    }
+
+    suspend fun setPinnedPaths(paths: Set<String>) {
+        context.jarooSettings.edit { it[SettingsKeys.PINNED_PATHS] = paths }
+    }
+
+    suspend fun togglePinnedPath(path: String): Boolean {
+        var pinned = false
+        context.jarooSettings.edit { prefs ->
+            val current = prefs[SettingsKeys.PINNED_PATHS] ?: emptySet()
+            pinned = path !in current
+            prefs[SettingsKeys.PINNED_PATHS] = if (pinned) current + path else current - path
+        }
+        return pinned
+    }
+
+    suspend fun setSearchHistory(queries: List<String>) {
+        context.jarooSettings.edit {
+            it[SettingsKeys.SEARCH_HISTORY] = queries.joinToString("\n")
+        }
+    }
+
+    suspend fun setIndexDimension(value: Int) {
+        context.jarooSettings.edit { it[SettingsKeys.INDEX_DIMENSION] = value }
+    }
+
+    suspend fun setScanReminderEnabled(value: Boolean) {
+        context.jarooSettings.edit { it[SettingsKeys.SCAN_REMINDER_ENABLED] = value }
+    }
+
+    suspend fun setScanReminderDays(value: Int) {
+        context.jarooSettings.edit { it[SettingsKeys.SCAN_REMINDER_DAYS] = value }
     }
 
     suspend fun setFirstRunComplete(value: Boolean) {

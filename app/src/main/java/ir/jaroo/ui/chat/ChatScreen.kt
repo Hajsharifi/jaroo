@@ -135,6 +135,14 @@ fun ChatScreen(onOpenLab: () -> Unit = {}) {
             TextButton(onClick = vm::clearHistory) { Text("پاک‌کردن", fontSize = 12.sp) }
         }
 
+        OutlinedTextField(
+            value = state.historyQuery,
+            onValueChange = vm::setHistoryQuery,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+            singleLine = true,
+            placeholder = { Text("جست‌وجو در گفتگو…", fontSize = 11.sp) }
+        )
+
         if (state.showParams) {
             ParamsPanel(state, vm)
         }
@@ -171,7 +179,10 @@ fun ChatScreen(onOpenLab: () -> Unit = {}) {
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(state.messages, key = { it.id }) { message ->
+                items(
+                    ChatHistory.filter(state.messages, state.historyQuery),
+                    key = { it.id }
+                ) { message ->
                     MessageBubble(message, onSpeak = speak)
                 }
             }

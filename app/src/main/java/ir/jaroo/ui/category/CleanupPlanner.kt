@@ -25,21 +25,25 @@ data class CleanupPlan(
  */
 object CleanupPlanner {
 
-    fun build(files: List<ScannedFile>): CleanupPlan {
+    fun build(files: List<ScannedFile>, pinnedPaths: Set<String> = emptySet()): CleanupPlan {
         // Only byte-identical copies go into the automatic plan. Near-duplicate
         // clusters are advisory in the category screen and must be reviewed by
         // hand: a dHash cluster can join low-detail or similar screenshots.
         val exactGroups = DuplicateGroups.build(files, FileCategory.DUPLICATE_EXACT.name)
 
-        val removals = exactGroups
-            .flatMap { group -> group.members.filter { it.id != group.keepId } }
+        fun removable(group: DuplicateGroupView): List<ScannedFile> =
+            group.members.filter { it.id != group.keepId && it.path !in pinnedPaths }
+
+        val groupsWithRemovals = exactGroups.filter { removable(it).isNotEmpty() }
+        val removals = groupsWithRemovals
+            .flatMap { removable(it) }
             .associateBy { it.id }
 
         return CleanupPlan(
             ids = removals.keys,
-            groups = exactGroups.size,
+            groups = groupsWithRemovals.size,
             bytes = removals.values.sumOf { it.sizeBytes },
-            keepPaths = exactGroups.mapNotNull { it.keep?.path }.toSet()
+            keepPaths = groupsWithRemovals.mapNotNull { it.keep?.path }.toSet()
         )
     }
 }

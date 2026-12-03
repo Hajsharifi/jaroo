@@ -33,12 +33,23 @@ interface MediaEmbedder {
 class LiteRtEmbeddingEngine(
     private val threadCount: Int = 4,
     private val maxInputLength: Int = 1024,
-    private val outputSize: Int = 256,
+    initialOutputSize: Int = 256,
     private val log: (String) -> Unit = { Log.d(TAG, it) }
 ) : MediaEmbedder {
 
     private var engine: EmbeddingEngine? = null
     private val opMutex = Mutex()
+
+    /**
+     * Matryoshka truncation size. 256 is the fast default; 768 keeps the
+     * model's full width at roughly three times the index size.
+     */
+    var outputSize: Int = initialOutputSize
+        private set
+
+    fun setOutputSize(size: Int) {
+        outputSize = size.coerceIn(64, 2048)
+    }
 
     var modelId: String = ""
         private set

@@ -61,6 +61,10 @@ class StorageWidgetProvider : AppWidgetProvider() {
                 R.id.widget_total,
                 storage?.let { WidgetText.total(it.totalBytes) } ?: ""
             )
+            views.setTextViewText(
+                R.id.widget_last_scan,
+                WidgetText.lastScan(WidgetSnapshot.lastScan(context))
+            )
             views.setOnClickPendingIntent(R.id.widget_scan, scanPendingIntent(context))
             views.setOnClickPendingIntent(R.id.widget_root, openPendingIntent(context))
             return views

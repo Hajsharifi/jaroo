@@ -89,7 +89,8 @@ data class ChatUiState(
     val pendingPlan: CleanupPlan? = null,
     val planBusy: Boolean = false,
     val pendingRestore: TrashEntry? = null,
-    val restoreBusy: Boolean = false
+    val restoreBusy: Boolean = false,
+    val historyQuery: String = ""
 )
 
 class ChatViewModel(application: Application) : AndroidViewModel(application) {
@@ -196,6 +197,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onInputChange(value: String) {
         _state.value = _state.value.copy(input = value)
+    }
+
+    fun setHistoryQuery(value: String) {
+        _state.value = _state.value.copy(historyQuery = value)
     }
 
     fun setMode(mode: ChatMode) {
@@ -420,7 +425,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
             val files = withContext(Dispatchers.IO) { fileRepo.getAllFilesBySession(session.id) }
-            val plan = withContext(Dispatchers.Default) { CleanupPlanner.build(files) }
+            val pinned = runCatching { settings.pinnedPaths.first() }.getOrDefault(emptySet())
+            val plan = withContext(Dispatchers.Default) {
+                CleanupPlanner.build(files, pinned)
+            }
             if (plan.isEmpty) {
                 addAssistant("در اسکن آخر نسخهٔ تکراری‌ای پیدا نشد که بتوانم پیشنهاد حذف بدهم.")
                 return@launch

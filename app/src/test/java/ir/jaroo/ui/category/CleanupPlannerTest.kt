@@ -68,6 +68,19 @@ class CleanupPlannerTest {
     }
 
     @Test
+    fun pinnedExtraCopyIsNotSuggestedForRemoval() {
+        val files = listOf(
+            file(1, "/a.jpg", hashFull = "same"),
+            file(2, "/b.jpg", hashFull = "same")
+        )
+
+        val plan = CleanupPlanner.build(files, pinnedPaths = setOf("/b.jpg"))
+
+        assertTrue(plan.isEmpty)
+        assertEquals(0, plan.groups)
+    }
+
+    @Test
     fun noDuplicatesMeansAnEmptyPlan() {
         val files = listOf(file(1, "/a.jpg", hashFull = "one"), file(2, "/b.jpg", hashFull = "two"))
         assertTrue(CleanupPlanner.build(files).isEmpty)

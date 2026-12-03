@@ -97,6 +97,17 @@ class TrashManagerTest {
     }
 
     @Test
+    fun moveResultCarriesEntryIdsForUndo() = runBlocking {
+        val f = source("undo.jpg")
+        val result = manager.moveToTrash(listOf(scanned(f)))
+
+        assertEquals(1, result.entryIds.size)
+        val restored = manager.restore(result.entryIds)
+        assertEquals(1, restored.restored)
+        assertTrue(f.exists())
+    }
+
+    @Test
     fun restoreRoundTrip() = runBlocking {
         val f = source("b.jpg")
         manager.moveToTrash(listOf(scanned(f)))

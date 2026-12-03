@@ -9,6 +9,7 @@ import ir.jaroo.data.db.entity.ScannedFile
 import ir.jaroo.data.repo.EmptyFolderRepository
 import ir.jaroo.data.repo.FileRepository
 import ir.jaroo.data.repo.ScanRepository
+import ir.jaroo.data.repo.SettingsRepository
 import ir.jaroo.data.repo.TrashRepository
 import ir.jaroo.di.DatabaseModule
 import ir.jaroo.scan.CategoryCatalog
@@ -21,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -38,7 +40,8 @@ data class CategoryUiState(
     val suggestedDeleteIds: Set<Long> = emptySet(),
     val kindFilter: FileKind? = null,
     val folders: List<EmptyFolder> = emptyList(),
-    val groups: List<DuplicateGroupView> = emptyList()
+    val groups: List<DuplicateGroupView> = emptyList(),
+    val lastTrashIds: List<Long> = emptyList()
 ) {
     val selectedBytes: Long
         get() = SelectionCalculator.selectedBytes(selectedIds, files)
@@ -76,6 +79,7 @@ class CategoryViewModel(application: Application) : AndroidViewModel(application
     private val fileRepo by lazy { FileRepository(db) }
     private val scanRepo by lazy { ScanRepository(db) }
     private val trashRepo by lazy { TrashRepository(db) }
+    private val settings by lazy { SettingsRepository(application) }
     private val emptyFolderRepo by lazy { EmptyFolderRepository(db) }
     private val reconciler by lazy { DuplicateReconciler(fileRepo, scanRepo) }
     private var sessionId: Long? = null
@@ -132,6 +136,8 @@ class CategoryViewModel(application: Application) : AndroidViewModel(application
             val (advice, groups) = withContext(Dispatchers.Default) {
                 DuplicateAdvisor.advise(files, tag) to DuplicateGroups.build(files, tag)
             }
+            val pinned = runCatching { settings.pinnedPaths.first() }.getOrDefault(emptySet())
+            val pinnedIds = files.filter { it.path in pinned }.mapTo(mutableSetOf()) { it.id }
             _state.value = _state.value.copy(
                 files = files,
                 groups = groups,
@@ -140,7 +146,7 @@ class CategoryViewModel(application: Application) : AndroidViewModel(application
                     files.any { it.kind == kind.name }
                 },
                 keepIds = advice.keepIds,
-                suggestedDeleteIds = advice.suggestedDeleteIds,
+                suggestedDeleteIds = advice.suggestedDeleteIds - pinnedIds,
                 selectedIds = _state.value.selectedIds.filter { id -> files.any { it.id == id } }.toSet()
             )
         }
@@ -253,11 +259,25 @@ class CategoryViewModel(application: Application) : AndroidViewModel(application
                 files = remaining,
                 selectedIds = _state.value.selectedIds - ids,
                 busy = false,
+                lastTrashIds = result.entryIds,
                 message = "${result.moved} فایل به سبد بازیافت منتقل شد" +
                     if (result.failed > 0) " (${result.failed} ناموفق)" else ""
             )
             // A failed move must come back; a successful one is now marked
             // deleted in the scan, so reload tells the truth either way.
+            load()
+        }
+    }
+
+    fun undoTrash() {
+        val ids = _state.value.lastTrashIds
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { trashManager.restore(ids) }
+            _state.value = _state.value.copy(
+                lastTrashIds = emptyList(),
+                message = if (result.restored > 0) "بازگردانی شد." else "بازگردانی ممکن نشد."
+            )
             load()
         }
     }

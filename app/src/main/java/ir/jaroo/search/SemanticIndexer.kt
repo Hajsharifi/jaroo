@@ -70,8 +70,13 @@ class SemanticIndexer(
         val session = scanRepository.getLatestSession()
             ?: return IndexSummary(0, 0, 0, 0, false, "اول یک اسکن انجام بده تا فایلی برای ایندکس باشد.")
 
-        if (semanticDao.meta()?.modelId?.let { it != modelId } == true && semanticDao.count() > 0) {
+        val meta = semanticDao.meta()
+        if (meta?.modelId?.let { it != modelId } == true && semanticDao.count() > 0) {
             // Vectors from another model share space with nothing useful.
+            semanticDao.clear()
+        } else if (meta != null && meta.dimension != dimension && semanticDao.count() > 0) {
+            // A different truncation width cannot be compared with the old
+            // vectors, so the index is rebuilt at the new quality.
             semanticDao.clear()
         }
 

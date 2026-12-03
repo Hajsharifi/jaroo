@@ -59,6 +59,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
 
     private val accessGranted = mutableStateOf(false)
+    private val initialRoute = mutableStateOf<String?>(null)
 
     private val requestNotifications = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -68,6 +69,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         accessGranted.value = hasAllFilesAccess()
+        initialRoute.value = intent?.getStringExtra(EXTRA_ROUTE)
         askForNotificationPermission()
 
         setContent {
@@ -132,16 +134,29 @@ class MainActivity : ComponentActivity() {
                             },
                             onRecheck = { accessGranted.value = hasAllFilesAccess() }
                         )
-                        else -> JarooNavHost()
+                        else -> JarooNavHost(
+                            initialRoute = initialRoute.value,
+                            onInitialRouteConsumed = { initialRoute.value = null }
+                        )
                     }
                 }
             }
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        initialRoute.value = intent.getStringExtra(EXTRA_ROUTE)
+    }
+
     override fun onResume() {
         super.onResume()
         accessGranted.value = hasAllFilesAccess()
+    }
+
+    companion object {
+        const val EXTRA_ROUTE = "ir.jaroo.extra.ROUTE"
     }
 
     private fun askForNotificationPermission() {

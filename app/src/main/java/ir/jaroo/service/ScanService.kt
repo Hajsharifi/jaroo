@@ -29,6 +29,7 @@ import ir.jaroo.scan.detect.TagConfig
 import ir.jaroo.scan.metadata.AndroidMediaMetadataReader
 import ir.jaroo.util.hasAllFilesAccess
 import ir.jaroo.widget.StorageWidgetProvider
+import ir.jaroo.widget.WidgetSnapshot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -166,7 +167,19 @@ class ScanService : Service() {
                     publish(stoppedSnapshot(result), progressStore, force = true)
                 }
 
-                finish(result.filesSeen, result.bytesScanned, null)
+                val duplicateGroups = if (result.completed) {
+                    runCatching { scanRepo.countDuplicateGroupsBySession(sessionId) }
+                        .getOrDefault(0)
+                } else {
+                    0
+                }
+                finish(
+                    result.filesSeen,
+                    result.bytesScanned,
+                    null,
+                    duplicateGroups,
+                    result.completed
+                )
             } catch (e: kotlinx.coroutines.CancellationException) {
                 // A coroutine cancel is not a scan failure: save the pause point
                 // and let the cancellation propagate.
@@ -247,15 +260,42 @@ class ScanService : Service() {
         )
     }
 
-    private fun finish(filesSeen: Int, bytesScanned: Long, error: String?) {
+    private fun finish(
+        filesSeen: Int,
+        bytesScanned: Long,
+        error: String?,
+        duplicateGroups: Int = 0,
+        completed: Boolean = false
+    ) {
+        if (error == null && completed) {
+            WidgetSnapshot.save(this, filesSeen, bytesScanned, System.currentTimeMillis())
+        }
         StorageWidgetProvider.updateAll(this)
         val manager = getSystemService(NotificationManager::class.java)
         val notification = if (error != null) {
             ScanNotifications.failedNotification(this, error)
         } else {
-            ScanNotifications.finishedNotification(this, filesSeen, bytesScanned)
+            ScanNotifications.finishedNotification(
+                context = this,
+                filesSeen = filesSeen,
+                bytesScanned = bytesScanned,
+                duplicateGroups = duplicateGroups,
+                openDuplicates = if (duplicateGroups > 0) duplicatesPendingIntent() else null
+            )
         }
         manager?.notify(ScanNotifications.NOTIFICATION_ID + 1, notification)
+    }
+
+    private fun duplicatesPendingIntent(): PendingIntent {
+        val intent = Intent(this, ir.jaroo.MainActivity::class.java)
+            .putExtra(ir.jaroo.MainActivity.EXTRA_ROUTE, "category/DUPLICATE_EXACT")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        return PendingIntent.getActivity(
+            this,
+            2,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
     }
 
     /**

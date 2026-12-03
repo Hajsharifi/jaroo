@@ -185,12 +185,20 @@ fun CategoryScreen(tag: String, onBack: () -> Unit = {}) {
                     containerColor = MaterialTheme.colorScheme.secondaryContainer
                 )
             ) {
-                Text(
-                    message,
-                    modifier = Modifier.padding(12.dp),
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        message,
+                        modifier = Modifier.weight(1f),
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    if (state.lastTrashIds.isNotEmpty()) {
+                        TextButton(onClick = vm::undoTrash) { Text("بازگردانی") }
+                    }
+                }
             }
         }
 

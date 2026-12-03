@@ -17,7 +17,9 @@ import kotlin.math.abs
 data class MoveResult(
     val moved: Int,
     val failed: Int,
-    val movedBytes: Long
+    val movedBytes: Long,
+    /** Trash rows created by this move, so the UI can offer an immediate undo. */
+    val entryIds: List<Long> = emptyList()
 )
 
 data class RestoreResult(
@@ -58,6 +60,7 @@ class TrashManager(
             var moved = 0
             var failed = 0
             var movedBytes = 0L
+            val entryIds = mutableListOf<Long>()
             val seenPaths = mutableSetOf<String>()
 
             for (file in files) {
@@ -114,9 +117,15 @@ class TrashManager(
                 notifier.onFileMoved(source.absolutePath, target.absolutePath)
                 moved++
                 movedBytes += file.sizeBytes
+                entryIds += entryId
             }
 
-            MoveResult(moved = moved, failed = failed, movedBytes = movedBytes)
+            MoveResult(
+                moved = moved,
+                failed = failed,
+                movedBytes = movedBytes,
+                entryIds = entryIds
+            )
         }
     }
 

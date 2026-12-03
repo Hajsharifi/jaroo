@@ -11,7 +11,9 @@ import ir.jaroo.util.toPersianDigits
 object ScanNotifications {
 
     const val CHANNEL_ID = "jaroo_scan"
+    const val REMINDER_CHANNEL_ID = "jaroo_reminder"
     const val NOTIFICATION_ID = 1001
+    const val REMINDER_ID = 1002
 
     fun ensureChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -25,6 +27,35 @@ object ScanNotifications {
         }
         manager.createNotificationChannel(channel)
     }
+
+    fun ensureReminderChannel(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val channel = NotificationChannel(
+            REMINDER_CHANNEL_ID,
+            "یادآور اسکن",
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = "یادآوری دوره‌ای برای اسکن حافظه"
+        }
+        manager.createNotificationChannel(channel)
+    }
+
+    fun reminderNotification(context: Context) =
+        NotificationCompat.Builder(context, REMINDER_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_menu_search)
+            .setContentTitle("وقت اسکن حافظه است")
+            .setContentText("جارو می‌تواند دوباره تکراری‌ها و فایل‌های بزرگ را پیدا کند.")
+            .setContentIntent(
+                android.app.PendingIntent.getActivity(
+                    context,
+                    3,
+                    android.content.Intent(context, ir.jaroo.MainActivity::class.java),
+                    android.app.PendingIntent.FLAG_IMMUTABLE or
+                        android.app.PendingIntent.FLAG_UPDATE_CURRENT
+                )
+            )
+            .setAutoCancel(true)
+            .build()
 
     /** One line of Persian text with the real percentage; pure so it can be tested. */
     fun progressText(percent: Int, filesSeen: Int, currentPath: String?): String {
@@ -63,11 +94,28 @@ object ScanNotifications {
             .setAutoCancel(true)
             .build()
 
-    fun finishedNotification(context: Context, filesSeen: Int, bytesScanned: Long) =
-        NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_menu_search)
-            .setContentTitle("اسکن جارو پایان یافت")
-            .setContentText("${filesSeen.toString().toPersianDigits()} فایل بررسی شد")
-            .setAutoCancel(true)
-            .build()
+    fun finishedNotification(
+        context: Context,
+        filesSeen: Int,
+        bytesScanned: Long,
+        duplicateGroups: Int = 0,
+        openDuplicates: android.app.PendingIntent? = null
+    ) = NotificationCompat.Builder(context, CHANNEL_ID)
+        .setSmallIcon(android.R.drawable.ic_menu_search)
+        .setContentTitle("اسکن جارو پایان یافت")
+        .setContentText(
+            if (duplicateGroups > 0) {
+                "${filesSeen.toString().toPersianDigits()} فایل بررسی شد · " +
+                    "${duplicateGroups.toString().toPersianDigits()} گروه تکراری پیدا شد"
+            } else {
+                "${filesSeen.toString().toPersianDigits()} فایل بررسی شد"
+            }
+        )
+        .setAutoCancel(true)
+        .apply {
+            if (duplicateGroups > 0 && openDuplicates != null) {
+                addAction(0, "دیدن تکراری‌ها", openDuplicates)
+            }
+        }
+        .build()
 }

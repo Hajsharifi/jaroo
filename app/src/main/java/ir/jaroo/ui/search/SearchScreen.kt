@@ -1,7 +1,11 @@
 package ir.jaroo.ui.search
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +20,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -60,6 +65,9 @@ fun SearchScreen(
     val vm: SearchViewModel = viewModel()
     val state by vm.state.collectAsStateWithLifecycle()
     var preview by remember { mutableStateOf<RankedResult?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        uri?.let(vm::searchByImageUri)
+    }
 
     LaunchedEffect(Unit) { vm.refresh() }
 
@@ -135,6 +143,56 @@ fun SearchScreen(
 
                 Spacer(Modifier.size(8.dp))
 
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            picker.launch(
+                                PickVisualMediaRequest(
+                                    ActivityResultContracts.PickVisualMedia.ImageOnly
+                                )
+                            )
+                        },
+                        enabled = !state.searching && !state.searchingImage
+                    ) {
+                        Text(
+                            if (state.searchingImage) "در حال مقایسه…" else "جست‌وجو با عکس",
+                            fontSize = 12.sp
+                        )
+                    }
+                    if (state.history.isNotEmpty()) {
+                        TextButton(onClick = vm::clearHistory) {
+                            Text("پاک‌کردن تاریخچه", fontSize = 11.sp)
+                        }
+                    }
+                }
+
+                if (state.history.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        state.history.forEach { query ->
+                            FilterChip(
+                                selected = false,
+                                onClick = { vm.useHistory(query) },
+                                label = {
+                                    Text(
+                                        query,
+                                        fontSize = 10.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -150,6 +208,9 @@ fun SearchScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(message, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        if (state.lastTrashIds.isNotEmpty()) {
+                            TextButton(onClick = vm::undoTrash) { Text("بازگردانی") }
+                        }
                         TextButton(onClick = vm::clearMessage) { Text("باشه") }
                     }
                 }

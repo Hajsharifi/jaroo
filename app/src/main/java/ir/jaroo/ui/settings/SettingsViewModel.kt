@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import ir.jaroo.ai.EmbeddingProvider
 import ir.jaroo.ai.ModelCatalog
 import ir.jaroo.ai.ModelManager
 import ir.jaroo.data.BackupManager
@@ -14,7 +15,9 @@ import ir.jaroo.data.repo.SettingsRepository
 import ir.jaroo.data.repo.TrashRepository
 import ir.jaroo.di.DatabaseModule
 import ir.jaroo.scan.TagRefilter
+import ir.jaroo.service.ScanReminder
 import ir.jaroo.util.CrashReporter
+import ir.jaroo.util.CsvExporter
 import ir.jaroo.scan.detect.TagConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,6 +41,9 @@ data class SettingsUiState(
     val activeModelId: String = "",
     val modelInstalled: Boolean = false,
     val themeMode: Int = 0,
+    val indexDimension: Int = 256,
+    val scanReminderEnabled: Boolean = false,
+    val scanReminderDays: Int = 7,
     val message: String? = null,
     val busy: Boolean = false,
     val lastCrash: String? = null
@@ -49,6 +55,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val settings by lazy { SettingsRepository(application) }
     private val fileRepo by lazy { FileRepository(db) }
     private val scanRepo by lazy { ScanRepository(db) }
+    private val semanticDao by lazy { db.semanticDao() }
     private val refilter by lazy { TagRefilter(fileRepo, scanRepo) }
 
     private val modelManager by lazy {
@@ -69,6 +76,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             val hidden = settings.includeHiddenFiles.first()
             val modelId = settings.activeModelId.first()
             val theme = settings.themeMode.first()
+            val dimension = settings.indexDimension.first()
+            val reminderEnabled = settings.scanReminderEnabled.first()
+            val reminderDays = settings.scanReminderDays.first()
 
             _state.value = SettingsUiState(
                 minDuplicateKb = minKb,
@@ -81,6 +91,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 activeModelId = modelId,
                 modelInstalled = modelId.isNotBlank() && modelManager.isInstalled(modelId),
                 themeMode = theme,
+                indexDimension = dimension,
+                scanReminderEnabled = reminderEnabled,
+                scanReminderDays = reminderDays,
                 lastCrash = CrashReporter.lastCrash(application)
             )
         }
@@ -97,6 +110,78 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun setThemeMode(value: Int) {
         _state.value = _state.value.copy(themeMode = value)
         viewModelScope.launch { settings.setThemeMode(value) }
+    }
+
+    /**
+     * Changing the embedding width makes the old vectors incomparable, so the
+     * index is cleared and rebuilt at the new quality. Files are untouched.
+     */
+    fun setIndexDimension(value: Int) {
+        if (value == _state.value.indexDimension) return
+        _state.value = _state.value.copy(indexDimension = value)
+        EmbeddingProvider.engine.setOutputSize(value)
+        viewModelScope.launch {
+            settings.setIndexDimension(value)
+            withContext(Dispatchers.IO) { semanticDao.clear() }
+            _state.value = _state.value.copy(
+                message = "کیفیت ایندکس عوض شد؛ ایندکس پاک شد و با اجرای بعدی دوباره ساخته می‌شود."
+            )
+        }
+    }
+
+    fun setScanReminder(enabled: Boolean) {
+        _state.value = _state.value.copy(scanReminderEnabled = enabled)
+        viewModelScope.launch {
+            settings.setScanReminderEnabled(enabled)
+            ScanReminder.schedule(
+                getApplication(),
+                enabled,
+                _state.value.scanReminderDays
+            )
+            _state.value = _state.value.copy(
+                message = if (enabled) {
+                    "یادآور اسکن روشن شد."
+                } else {
+                    "یادآور اسکن خاموش شد."
+                }
+            )
+        }
+    }
+
+    fun setScanReminderDays(days: Int) {
+        _state.value = _state.value.copy(scanReminderDays = days)
+        viewModelScope.launch {
+            settings.setScanReminderDays(days)
+            if (_state.value.scanReminderEnabled) {
+                ScanReminder.schedule(getApplication(), true, days)
+            }
+        }
+    }
+
+    fun exportCsv(uri: Uri) {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(busy = true, message = null)
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val session = scanRepo.getLatestSession() ?: return@runCatching false
+                    val files = fileRepo.getAllFilesBySession(session.id)
+                    val text = CsvExporter.render(files)
+                    getApplication<Application>().contentResolver
+                        .openOutputStream(uri)
+                        ?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                        ?: return@runCatching false
+                    true
+                }.getOrDefault(false)
+            }
+            _state.value = _state.value.copy(
+                busy = false,
+                message = if (ok) {
+                    "خروجی CSV ذخیره شد."
+                } else {
+                    "ذخیرهٔ CSV ناموفق بود؛ اول یک اسکن انجام بده."
+                }
+            )
+        }
     }
 
     private fun update(transform: (SettingsUiState) -> SettingsUiState) {

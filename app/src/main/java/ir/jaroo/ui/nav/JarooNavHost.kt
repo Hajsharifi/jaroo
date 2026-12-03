@@ -13,6 +13,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,10 +28,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import ir.jaroo.ui.apps.AppStorageScreen
 import ir.jaroo.ui.category.CategoryScreen
 import ir.jaroo.ui.chat.ChatScreen
 import ir.jaroo.ui.dashboard.DashboardScreen
 import ir.jaroo.ui.files.FilesScreen
+import ir.jaroo.ui.guide.GuideScreen
 import ir.jaroo.ui.lab.LabScreen
 import ir.jaroo.ui.models.ModelsScreen
 import ir.jaroo.ui.search.IndexBrowserScreen
@@ -50,12 +53,23 @@ private val tabs = listOf(
 )
 
 @Composable
-fun JarooNavHost() {
+fun JarooNavHost(
+    initialRoute: String? = null,
+    onInitialRouteConsumed: () -> Unit = {}
+) {
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
     val showBar = currentRoute == null ||
-        !(currentRoute.startsWith("category") || currentRoute == "files")
+        !(currentRoute.startsWith("category") || currentRoute == "files" ||
+            currentRoute == "guide" || currentRoute == "appstorage")
+
+    LaunchedEffect(initialRoute) {
+        if (!initialRoute.isNullOrBlank()) {
+            navController.navigate(initialRoute) { launchSingleTop = true }
+            onInitialRouteConsumed()
+        }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -118,7 +132,8 @@ fun JarooNavHost() {
             composable("dashboard") {
                 DashboardScreen(
                     onNavigateToCategory = { tag -> navController.navigate("category/$tag") },
-                    onNavigateToFiles = { navController.navigate("files") }
+                    onNavigateToFiles = { navController.navigate("files") },
+                    onNavigateToAppStorage = { navController.navigate("appstorage") }
                 )
             }
             composable("files") {
@@ -144,7 +159,15 @@ fun JarooNavHost() {
             composable("index") {
                 IndexBrowserScreen(onBack = { navController.popBackStack() })
             }
-            composable("settings") { SettingsScreen() }
+            composable("settings") {
+                SettingsScreen(onOpenGuide = { navController.navigate("guide") })
+            }
+            composable("guide") {
+                GuideScreen(onBack = { navController.popBackStack() })
+            }
+            composable("appstorage") {
+                AppStorageScreen(onBack = { navController.popBackStack() })
+            }
         }
     }
 }
