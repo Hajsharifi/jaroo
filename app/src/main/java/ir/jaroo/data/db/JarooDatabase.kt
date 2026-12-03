@@ -9,6 +9,9 @@ import ir.jaroo.data.db.dao.ChatDao
 import ir.jaroo.data.db.dao.DuplicateGroupDao
 import ir.jaroo.data.db.dao.EmptyFolderDao
 import ir.jaroo.data.db.dao.ExplanationDao
+import ir.jaroo.data.db.dao.DocumentChunkDao
+import ir.jaroo.data.db.dao.DocumentSummaryDao
+import ir.jaroo.data.db.dao.FaceSampleDao
 import ir.jaroo.data.db.dao.FileDao
 import ir.jaroo.data.db.dao.PhotoMetadataDao
 import ir.jaroo.data.db.dao.PhotoTagDao
@@ -20,6 +23,9 @@ import ir.jaroo.data.db.entity.ChatMessage
 import ir.jaroo.data.db.entity.DuplicateGroup
 import ir.jaroo.data.db.entity.EmptyFolder
 import ir.jaroo.data.db.entity.Explanation
+import ir.jaroo.data.db.entity.DocumentChunk
+import ir.jaroo.data.db.entity.DocumentSummary
+import ir.jaroo.data.db.entity.FaceSample
 import ir.jaroo.data.db.entity.FileTag
 import ir.jaroo.data.db.entity.FileTagCrossRef
 import ir.jaroo.data.db.entity.PhotoMetadata
@@ -44,9 +50,12 @@ import ir.jaroo.data.db.entity.TrashEntry
         SemanticVector::class,
         SemanticMeta::class,
         PhotoMetadata::class,
-        PhotoTag::class
+        PhotoTag::class,
+        FaceSample::class,
+        DocumentChunk::class,
+        DocumentSummary::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -62,6 +71,9 @@ abstract class JarooDatabase : RoomDatabase() {
     abstract fun semanticDao(): SemanticDao
     abstract fun photoMetadataDao(): PhotoMetadataDao
     abstract fun photoTagDao(): PhotoTagDao
+    abstract fun faceSampleDao(): FaceSampleDao
+    abstract fun documentChunkDao(): DocumentChunkDao
+    abstract fun documentSummaryDao(): DocumentSummaryDao
 
     companion object {
         @Volatile private var INSTANCE: JarooDatabase? = null

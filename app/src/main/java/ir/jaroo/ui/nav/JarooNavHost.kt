@@ -41,7 +41,10 @@ import ir.jaroo.ui.search.SearchScreen
 import ir.jaroo.ui.settings.SettingsScreen
 import ir.jaroo.ui.tools.AutoTagScreen
 import ir.jaroo.ui.tools.ColorSearchScreen
+import ir.jaroo.ui.tools.DocumentsScreen
+import ir.jaroo.ui.tools.FaceClustersScreen
 import ir.jaroo.ui.tools.LocationSearchScreen
+import ir.jaroo.ui.tools.OcrScreen
 import ir.jaroo.ui.tools.PhotoInsightsScreen
 import ir.jaroo.ui.tools.StorageMapScreen
 import ir.jaroo.ui.tools.ToolsScreen
@@ -71,7 +74,8 @@ fun JarooNavHost(
             currentRoute == "guide" || currentRoute == "appstorage" ||
             currentRoute == "tools" || currentRoute == "storage-map" ||
             currentRoute == "photo-insights" || currentRoute == "color-search" ||
-            currentRoute == "location-search" || currentRoute == "auto-tags")
+            currentRoute == "location-search" || currentRoute == "auto-tags" ||
+            currentRoute == "faces" || currentRoute == "ocr" || currentRoute == "documents")
 
     LaunchedEffect(initialRoute) {
         if (!initialRoute.isNullOrBlank()) {
@@ -185,7 +189,10 @@ fun JarooNavHost(
                     onOpenPhotoInsights = { navController.navigate("photo-insights") },
                     onOpenColorSearch = { navController.navigate("color-search") },
                     onOpenLocationSearch = { navController.navigate("location-search") },
-                    onOpenAutoTags = { navController.navigate("auto-tags") }
+                    onOpenAutoTags = { navController.navigate("auto-tags") },
+                    onOpenFaces = { navController.navigate("faces") },
+                    onOpenOcr = { navController.navigate("ocr") },
+                    onOpenDocuments = { navController.navigate("documents") }
                 )
             }
             composable("storage-map") {
@@ -202,6 +209,15 @@ fun JarooNavHost(
             }
             composable("auto-tags") {
                 AutoTagScreen(onBack = { navController.popBackStack() })
+            }
+            composable("faces") {
+                FaceClustersScreen(onBack = { navController.popBackStack() })
+            }
+            composable("ocr") {
+                OcrScreen(onBack = { navController.popBackStack() })
+            }
+            composable("documents") {
+                DocumentsScreen(onBack = { navController.popBackStack() })
             }
         }
     }

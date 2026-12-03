@@ -3,7 +3,10 @@ package ir.jaroo.data.db
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
+import ir.jaroo.data.db.entity.DocumentChunk
+import ir.jaroo.data.db.entity.DocumentSummary
 import ir.jaroo.data.db.entity.EmptyFolder
+import ir.jaroo.data.db.entity.FaceSample
 import ir.jaroo.data.db.entity.PhotoMetadata
 import ir.jaroo.data.db.entity.PhotoTag
 import ir.jaroo.data.db.entity.ScannedFile
@@ -61,7 +64,7 @@ class MigrationTest {
         assertEquals("/sdcard/Download/gone.zip", trash!!.originalPath)
         assertEquals(TrashState.TRASHED, trash.state)
 
-        assertEquals(5, userVersion(db))
+        assertEquals(6, userVersion(db))
     }
 
     @Test
@@ -79,7 +82,7 @@ class MigrationTest {
         assertEquals(TrashState.RESTORED, restored.state)
         assertTrue(restored.isRestored)
 
-        assertEquals(5, userVersion(db))
+        assertEquals(6, userVersion(db))
     }
 
     @Test
@@ -92,7 +95,7 @@ class MigrationTest {
         val file = runBlocking { db.fileDao().getById(1) }!!
         assertEquals("/sdcard/DCIM/keep.jpg", file.path)
         assertEquals("PHOTO", file.kind)
-        assertEquals(5, userVersion(db))
+        assertEquals(6, userVersion(db))
 
         val folderId = runBlocking {
             db.emptyFolderDao().insert(
@@ -139,7 +142,7 @@ class MigrationTest {
 
         val db = open(name)
 
-        assertEquals(5, userVersion(db))
+        assertEquals(6, userVersion(db))
         db.photoMetadataDao().upsert(
             PhotoMetadata(
                 path = "/sdcard/DCIM/keep.jpg",
@@ -156,12 +159,59 @@ class MigrationTest {
     }
 
     @Test
+    fun upgradeFromVersionFiveAddsFaceAndDocumentTables() = runBlocking {
+        val name = "migration-face-docs.db"
+        createDatabase(name, version = 5)
+
+        val db = open(name)
+
+        assertEquals(6, userVersion(db))
+        db.faceSampleDao().upsertAll(
+            listOf(
+                FaceSample(
+                    path = "/sdcard/DCIM/keep.jpg",
+                    faceIndex = 0,
+                    vector = ByteArray(8),
+                    x = 1,
+                    y = 2,
+                    width = 3,
+                    height = 4
+                )
+            )
+        )
+        assertEquals(1, db.faceSampleDao().count())
+
+        db.documentChunkDao().upsertAll(
+            listOf(
+                DocumentChunk(
+                    path = "/sdcard/Download/a.txt",
+                    name = "a.txt",
+                    chunkIndex = 0,
+                    text = "hello",
+                    vector = ByteArray(8),
+                    modelId = "embedding-test"
+                )
+            )
+        )
+        assertEquals(1, db.documentChunkDao().count())
+
+        db.documentSummaryDao().upsert(
+            DocumentSummary(
+                path = "/sdcard/Download/a.txt",
+                summary = "خلاصه",
+                modelId = "chat-test"
+            )
+        )
+        assertEquals("خلاصه", db.documentSummaryDao().get("/sdcard/Download/a.txt")?.summary)
+    }
+
+    @Test
     fun freshInstallCreatesUsableDatabase() = runBlocking {
         val name = "migration-fresh.db"
         context.deleteDatabase(name)
 
         val db = open(name)
-        assertEquals(5, userVersion(db))
+        assertEquals(6, userVersion(db))
         assertEquals(0, db.semanticDao().count())
 
         val id = db.fileDao().insert(

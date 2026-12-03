@@ -30,7 +30,10 @@ fun ToolsScreen(
     onOpenPhotoInsights: () -> Unit = {},
     onOpenColorSearch: () -> Unit = {},
     onOpenLocationSearch: () -> Unit = {},
-    onOpenAutoTags: () -> Unit = {}
+    onOpenAutoTags: () -> Unit = {},
+    onOpenFaces: () -> Unit = {},
+    onOpenOcr: () -> Unit = {},
+    onOpenDocuments: () -> Unit = {}
 ) {
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
@@ -78,16 +81,20 @@ fun ToolsScreen(
         ToolCard(
             emoji = "👤",
             title = "خوشه‌بندی چهره",
-            body = "گروه‌بندی چهره‌ها، کاملاً محلی — به‌زودی.",
-            enabled = false,
-            onClick = {}
+            body = "گروه‌بندی چهره‌ها، کاملاً محلی و آزمایشی.",
+            onClick = onOpenFaces
+        )
+        ToolCard(
+            emoji = "🔤",
+            title = "OCR فارسی",
+            body = "متن عکس و اسکرین‌شات را با مدل vision بخوان.",
+            onClick = onOpenOcr
         )
         ToolCard(
             emoji = "📄",
-            title = "اسناد و OCR",
-            body = "خلاصه و جست‌وجو در اسناد — به‌زودی.",
-            enabled = false,
-            onClick = {}
+            title = "اسناد و جست‌وجو",
+            body = "خلاصه، ایندکس و پرسش از txt و docx.",
+            onClick = onOpenDocuments
         )
         Spacer(Modifier.size(20.dp))
     }

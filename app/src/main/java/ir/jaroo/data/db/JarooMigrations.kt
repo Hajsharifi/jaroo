@@ -149,11 +149,69 @@ object JarooMigrations {
         }
     }
 
+    /**
+     * Version 6 adds face samples and document chunks/summaries. All three are
+     * new tables; no existing row is touched.
+     */
+    val MIGRATION_5_6 = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `face_samples` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`path` TEXT NOT NULL, " +
+                    "`faceIndex` INTEGER NOT NULL, " +
+                    "`vector` BLOB NOT NULL, " +
+                    "`x` INTEGER NOT NULL, " +
+                    "`y` INTEGER NOT NULL, " +
+                    "`width` INTEGER NOT NULL, " +
+                    "`height` INTEGER NOT NULL, " +
+                    "`clusterId` INTEGER NOT NULL, " +
+                    "`updatedAt` INTEGER NOT NULL)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_face_samples_path` " +
+                    "ON `face_samples` (`path`)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_face_samples_clusterId` " +
+                    "ON `face_samples` (`clusterId`)"
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `document_chunks` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`path` TEXT NOT NULL, " +
+                    "`name` TEXT NOT NULL, " +
+                    "`chunkIndex` INTEGER NOT NULL, " +
+                    "`text` TEXT NOT NULL, " +
+                    "`vector` BLOB NOT NULL, " +
+                    "`modelId` TEXT NOT NULL, " +
+                    "`indexedAt` INTEGER NOT NULL)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_document_chunks_path` " +
+                    "ON `document_chunks` (`path`)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_document_chunks_chunkIndex` " +
+                    "ON `document_chunks` (`chunkIndex`)"
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `document_summaries` (" +
+                    "`path` TEXT NOT NULL, " +
+                    "`summary` TEXT NOT NULL, " +
+                    "`modelId` TEXT NOT NULL, " +
+                    "`updatedAt` INTEGER NOT NULL, " +
+                    "PRIMARY KEY(`path`))"
+            )
+        }
+    }
+
     /** Every migration the app knows, in order. */
     val ALL: Array<Migration> = arrayOf(
         MIGRATION_1_2,
         MIGRATION_2_3,
         MIGRATION_3_4,
-        MIGRATION_4_5
+        MIGRATION_4_5,
+        MIGRATION_5_6
     )
 }
