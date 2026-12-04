@@ -17,17 +17,30 @@ data class AppStorageVolume(
     val state: String
 )
 
+/** What one queried storage volume answered, so a wrong volume is visible. */
+data class AppStorageVolumeStat(
+    val uuid: String,
+    val kind: String,
+    val packagesOk: Int,
+    val packagesFailed: Int,
+    val totalBytes: Long,
+    val lastError: String?
+)
+
 data class AppStorageDiagnostics(
     val permissionGranted: Boolean,
     val appOpMode: Int,
     val appOpLabel: String,
     val volumes: List<AppStorageVolume>,
+    val volumeStats: List<AppStorageVolumeStat> = emptyList(),
     val packageCount: Int,
     val successCount: Int,
     val failureCount: Int,
     val lastError: String?,
     val usedUuid: String,
-    val usedMethod: String
+    val usedMethod: String,
+    /** Where the numbers came from: `android` or `scan`. */
+    val source: String = "android"
 )
 
 /**

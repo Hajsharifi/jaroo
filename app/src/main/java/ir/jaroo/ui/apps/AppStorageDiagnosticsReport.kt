@@ -14,12 +14,21 @@ object AppStorageDiagnosticsReport {
         appendLine("failures=${diagnostics.failureCount}")
         appendLine("method=${diagnostics.usedMethod}")
         appendLine("uuid=${diagnostics.usedUuid}")
+        appendLine("source=${diagnostics.source}")
         appendLine("lastError=${diagnostics.lastError ?: "-"}")
         appendLine("volumes:")
         diagnostics.volumes.forEach { volume ->
             appendLine(
                 "  - ${volume.description} uuid=${volume.uuid} " +
                     "primary=${volume.isPrimary} state=${volume.state}"
+            )
+        }
+        appendLine("volumeStats:")
+        diagnostics.volumeStats.forEach { stat ->
+            appendLine(
+                "  - uuid=${stat.uuid} kind=${stat.kind} ok=${stat.packagesOk} " +
+                    "failed=${stat.packagesFailed} bytes=${stat.totalBytes} " +
+                    "lastError=${stat.lastError ?: "-"}"
             )
         }
     }
