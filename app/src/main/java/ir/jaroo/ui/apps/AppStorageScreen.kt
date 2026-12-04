@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,7 +54,7 @@ fun AppStorageScreen(onBack: () -> Unit = {}) {
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) vm.load()
+            if (event == Lifecycle.Event.ON_RESUME) vm.onResume()
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -70,7 +71,18 @@ fun AppStorageScreen(onBack: () -> Unit = {}) {
             TextButton(onClick = vm::load) { Text("به‌روزرسانی", fontSize = 11.sp) }
         }
 
-        if (!state.permissionGranted) {
+        if (state.loading) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Text(
+                    "در حال خواندن آمار حافظهٔ اپ‌ها… (چند ثانیه طول می‌کشد)",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        if (state.showPermissionCard) {
             Card(
                 modifier = Modifier.fillMaxWidth().padding(12.dp),
                 colors = CardDefaults.cardColors(
@@ -79,13 +91,12 @@ fun AppStorageScreen(onBack: () -> Unit = {}) {
             ) {
                 Column(Modifier.padding(14.dp)) {
                     Text(
-                        "دسترسی آمار مصرف لازم است",
+                        AppStorageUi.permissionTitle(state.access),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        "اندروید اندازهٔ داده و کش هر اپ را فقط با این دسترسی نشان می‌دهد. " +
-                            "هیچ اطلاعاتی از گوشی خارج نمی‌شود.",
+                        AppStorageUi.permissionBody(state.access),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
@@ -181,6 +192,18 @@ fun AppStorageScreen(onBack: () -> Unit = {}) {
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+            )
+            Text(
+                "منبع: ${AppStorageUi.sourceLabel(state.source)}",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
+            )
+            Text(
+                AppStorageUi.platformNote(),
+                fontSize = 10.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
             )
         }
 
