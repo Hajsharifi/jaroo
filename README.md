@@ -1,50 +1,86 @@
-# جارو — مشاور حافظهٔ اندروید
+**Jaroo (جارو) — on-device Android storage advisor.** Everything runs locally; the
+app never uploads your files and never deletes anything without your explicit
+confirmation.
 
-اپ شخصی اندروید که حافظهٔ گوشی را اسکن می‌کند، فایل‌های قابل حذف را با قواعد قابل‌اتکا پیدا می‌کند،
-و حذف را فقط با تأیید شما و از طریق سبد بازیافت انجام می‌دهد. همه‌چیز روی خود گوشی پردازش می‌شود.
+**جارو — مشاور حافظهٔ اندروید که همه‌چیز روی همان گوشی پردازش می‌شود.** بدون آپلود،
+بدون حذف خودکار؛ هر حذف از طریق سبد بازیافت و با تأیید خودتان انجام می‌شود.
 
-## امکانات
-- اسکن حافظهٔ مشترک با استثنای `Android/data`، `Android/obb`، سبد خود اپ و پوشه‌های مخفی
-- تشخیص: تکراری دقیق (سه‌پاس هش)، تقریباً تکراری (dHash با خوشه‌بندی محافظه‌کار)،
-  عکس تار (Laplacian)، اسکرین‌شات قدیمی، فایل/ویدیوی بزرگ، دانلود قدیمی،
-  آرشیو قدیمی، APK نصب‌شده، رسانهٔ اپ‌های دیگر، پوشهٔ خالی
-- نمایش گالری‌مانند دسته‌ها با بندانگشتی عکس، فریم ویدیو و کاشی صدا، به‌همراه پیش‌نمایش تمام‌صفحه
-- پیشنهاد «نگه دار / قابل حذف» برای نسخه‌های تکراری؛ انتخاب پیشنهادی‌ها با یک دکمه
-- اسکن افزایشی و قابل ادامه؛ اسکن دوم هش فایل‌های بدون تغییر را از session قبلی
-  دوباره استفاده می‌کند
-- سبد بازیافت با بازگردانی و خالی‌کردن فقط با تأیید؛ هیچ حذف خودکاری وجود ندارد
-- داشبورد «فضای آزادشده» را از «در سبد» جدا نشان می‌دهد
-- مدل‌های لوکال LiteRT-LM (Gemma 4، Qwen3/Qwen3.5، LFM3) با دانلود قابل‌ادامه و تأیید SHA-256
-- چت و پرسش از عکس با مدل لوکال، کاملاً روی دستگاه
-- جست‌وجوی معنایی روی عکس/ویدیو/صدا با ایندکس اختیاری و ادامه‌پذیر (EmbeddingGemma 2)
-- مرور همهٔ فایل‌ها با فیلتر نوع، جست‌وجوی نام، مرتب‌سازی، نمای پوشه‌ها و تغییرها
-- مرورگر ایندکس با حذف از ایندکس و انتقال به سبد
-- پشتیبان‌گیری/بازیابی دیتابیس، ویجت صفحهٔ اصلی و کاشی تنظیمات سریع
-- ثبت محلی خطا برای گزارش کرش، بدون آپلود
+---
 
-## ساخت
-```bash
-./gradlew assembleDebug      # APK دیباگ، بدون نیاز به کلید
+## Features / امکانات
 
-KEYSTORE_PASSWORD=... KEY_PASSWORD=... ./gradlew assembleRelease   # APK امضا‌شده
+- **Storage scan** of shared storage, resumable and incremental; hashes of
+  unchanged files are reused from the previous scan.
+  اسکن کامل/افزایشی و قابل ادامه؛ هش فایل‌های بدون تغییر از اسکن قبلی بازاستفاده می‌شود.
+- **Rule-based cleanup suggestions**: exact duplicates (3-pass hashing),
+  near-duplicates (dHash clustering), blurry photos, old screenshots, large
+  files/videos, old downloads and archives, installed APKs, other-app media and
+  empty folders.
+  دسته‌های قابل حذف با قواعد قابل‌اتکا: تکراری دقیق، تقریباً تکراری، تار، قدیمی، بزرگ، APK و پوشهٔ خالی.
+- **Trash with restore** — files move to trash first, never straight to deletion;
+  emptying the trash needs an explicit confirmation.
+  سبد بازیافت با بازگردانی؛ خالی‌کردن فقط با تأیید صریح.
+- **Semantic photo search** (EmbeddingGemma 2, on-device) — search by description
+  or by another photo.
+  جست‌وجوی معنایی عکس با مدال روی گوشی؛ با توصیف یا با عکس.
+- **Tools tab** — storage treemap, photo insights (dominant colour, EXIF
+  location, camera/screenshot class, quality score), colour search, location
+  search, zero-shot auto-tags, face clustering, and Persian/English OCR.
+  ابزارها: نقشهٔ حافظه، تحلیل عکس، جست‌وجو با رنگ و مکان، برچسب خودکار، خوشه‌بندی چهره و OCR.
+- **Local AI assistant** — chat and ask questions about a photo using local
+  LiteRT-LM models (Gemma 4, Qwen3/Qwen3.5, LFM3) with resumable downloads and
+  SHA-256 verification.
+  دستیار لوکال: چت و پرسش از عکس با مدل‌های روی گوشی؛ دانلود قابل‌ادامه با تأیید امضا.
+- **Home-screen widget** and quick-settings tile, local crash reporter,
+  database backup/restore, CSV export.
+  ویجت و کاشی تنظیمات سریع، گزارش کرش محلی، پشتیبان‌گیری/بازیابی و خروجی CSV.
+
+## Install / نصب
+
+Sideload the `app-release.apk` from the
+[Releases](https://github.com/Hajsharifi/jaroo/releases) page, then grant the
+"All files access" permission on first launch. Signing key:
+
 ```
-نیازمندی‌ها: JDK 17، Android SDK 36، minSdk 31 (اندروید ۱۲+).
-
-کلید امضا خارج از مخزن نگه داشته می‌شود (`keystore/release.keystore`، alias `jaroo`).
-رمزها فقط از متغیر محیطی خوانده می‌شوند؛ اگر تنظیم نشده باشند، `assembleRelease`
-یک APK بدون امضا می‌سازد تا هیچ رمزی در سورس ذخیره نشود.
-برای نصب روی گوشی:
-```bash
-adb install -r app/build/outputs/apk/release/app-release.apk
+CN=Jaroo, OU=Personal, O=Jaroo, L=Tehran, ST=Tehran, C=IR
+SHA-256: bd1d691398641f059d4a29fdb258d1502fdd5e708a4d9cdc9f62a4137310cfa0
 ```
 
-## محدودیت‌های نسخهٔ ۱.۱ (بتا)
-- کیفیت فارسی، سرعت توکن، بارگذاری مدل جست‌وجو و جست‌وجوی صدا فقط روی گوشی واقعی
-  قابل سنجش است؛ دکمهٔ «آزمایش» در تب مدل‌ها همین را نشان می‌دهد.
-- `minify` (R8) برای پایداری بیلد روی ماشین‌های کم‌حافظه خاموش است؛ قواعد keep
-  آماده‌اند.
-- OCR فارسی و رونویسی گفتار (Whisper) پیاده نشده‌اند؛ دلایل در
-  `docs/stabilization/v16-research.md` آمده است.
+## Build / ساخت
 
-## مجوز
-پروژهٔ شخصی؛ استفاده آزاد.
+```bash
+./gradlew assembleDebug       # unsigned-to-debug APK, no key needed
+
+KEYSTORE_PASSWORD=... KEY_PASSWORD=... ./gradlew assembleRelease   # signed release APK
+```
+
+Requirements: JDK 17, Android SDK 36, minSdk 31 (Android 12+). The signing key
+never lives in the repository (`keystore/release.keystore` is git-ignored);
+passwords are read from the environment only.
+
+## Models / مدل‌ها
+
+Models are downloaded on demand from the **Models** tab, verified by SHA-256, and
+stored in the app's private storage. Wording-tuned Persian prompts, a resumable
+downloader and a free-space guard are included. Nothing is fetched at runtime
+except a model the user explicitly downloads.
+
+## Privacy / حریم خصوصی
+
+- No network use except downloading a model the user explicitly asks for.
+- No analytics, no telemetry, no accounts, no cloud sync.
+- All scans, tags, face samples and OCR text stay in the local database.
+- Nothing is deleted without an explicit confirmation; the trash is always the
+  first stop.
+
+## Limitations of 1.1 (beta)
+
+- True Persian OCR (Tesseract) and speech transcription are not included; the
+  current OCR uses the local vision model and works best on short text.
+- R8 is off for reliable sideload builds on low-memory machines.
+
+## License / مجوز
+
+Apache License 2.0 — see [LICENSE](LICENSE).
+
+Copyright 2026 Hajsharifi.
