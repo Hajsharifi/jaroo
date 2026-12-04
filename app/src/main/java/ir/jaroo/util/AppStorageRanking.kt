@@ -5,7 +5,7 @@ data class AppStorageEntry(
     val packageName: String,
     val label: String,
     val dataBytes: Long,
-    val cacheBytes: Long,
+    val cacheBytes: Long = 0,
     val appBytes: Long = 0
 ) {
     val totalBytes: Long
