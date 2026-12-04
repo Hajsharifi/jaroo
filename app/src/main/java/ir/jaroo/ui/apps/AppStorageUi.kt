@@ -128,6 +128,14 @@ object AppStorageUi {
         "نکته: پوشه‌های Android/data و Android/obb اپ‌های دیگر روی اندروید ۱۱ به بعد " +
             "قابل خواندن نیستند؛ بنابراین بخشی از حجم هر اپ ذاتاً قابل اندازه‌گیری نیست."
 
+    /** Tells the user where the clear buttons are, in Persian. */
+    fun guideText(): String =
+        "برای آزادسازی حافظه: «تنظیمات» را بزنید، بعد «حافظه»، و بعد " +
+            "«پاک کردن حافظهٔ نهان» را انتخاب کنید."
+
+    /** Shown when the search box matches nothing. */
+    fun emptySearchText(): String = "برای این عبارت نتیجه‌ای پیدا نشد."
+
     private fun appOpLabel(mode: Int): String = when (mode) {
         AppOpsManager.MODE_ALLOWED -> "allowed"
         AppOpsManager.MODE_IGNORED -> "ignored"

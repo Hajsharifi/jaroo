@@ -32,4 +32,22 @@ class AppStorageRankingTest {
         val entry = AppStorageEntry("a", "a", dataBytes = 10, cacheBytes = 5, appBytes = 20)
         assertEquals(35L, entry.totalBytes)
     }
+
+    @Test
+    fun byDefaultEveryAppIsRanked() {
+        val entries = (1..120).map {
+            AppStorageEntry("com.app$it", "App $it", dataBytes = it.toLong())
+        }
+
+        assertEquals(120, AppStorageRanking.rank(entries).size)
+    }
+
+    @Test
+    fun anExplicitLimitStillWorks() {
+        val entries = (1..120).map {
+            AppStorageEntry("com.app$it", "App $it", dataBytes = it.toLong())
+        }
+
+        assertEquals(10, AppStorageRanking.rank(entries, limit = 10).size)
+    }
 }

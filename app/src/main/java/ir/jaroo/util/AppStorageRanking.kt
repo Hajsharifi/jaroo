@@ -15,7 +15,7 @@ data class AppStorageEntry(
 /** Pure ranking/formatting for the app-storage screen. */
 object AppStorageRanking {
 
-    fun rank(entries: List<AppStorageEntry>, limit: Int = 40): List<AppStorageEntry> =
+    fun rank(entries: List<AppStorageEntry>, limit: Int = Int.MAX_VALUE): List<AppStorageEntry> =
         entries
             .filter { it.totalBytes > 0 }
             .sortedWith(compareByDescending<AppStorageEntry> { it.totalBytes }.thenBy { it.label })

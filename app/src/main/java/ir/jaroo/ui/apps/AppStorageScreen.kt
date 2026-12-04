@@ -21,6 +21,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,6 +53,8 @@ fun AppStorageScreen(onBack: () -> Unit = {}) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
+    var query by remember { mutableStateOf("") }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) vm.onResume()
@@ -80,6 +83,16 @@ fun AppStorageScreen(onBack: () -> Unit = {}) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
+
+        if (!state.loading) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                label = { Text("جستجوی اپ") },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+                singleLine = true
+            )
         }
 
         if (state.showPermissionCard) {
@@ -205,6 +218,31 @@ fun AppStorageScreen(onBack: () -> Unit = {}) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
             )
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                )
+            ) {
+                Text(
+                    AppStorageUi.guideText(),
+                    fontSize = 11.sp,
+                    lineHeight = 18.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+        }
+
+        val visible = AppStorageSearch.filter(state.entries, query)
+
+        if (state.entries.isNotEmpty() && visible.isEmpty()) {
+            Text(
+                AppStorageUi.emptySearchText(),
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+            )
         }
 
         LazyColumn(
@@ -212,7 +250,7 @@ fun AppStorageScreen(onBack: () -> Unit = {}) {
             contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            items(state.entries, key = { it.packageName }) { entry ->
+            items(visible, key = { it.packageName }) { entry ->
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -246,12 +284,28 @@ fun AppStorageScreen(onBack: () -> Unit = {}) {
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
                         )
+                        Spacer(Modifier.size(4.dp))
+                        TextButton(
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(
+                                        AppSettingsIntent.appDetails(entry.packageName)
+                                    )
+                                }.onFailure {
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        "برنامه باز نشد",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        ) { Text("تنظیمات", fontSize = 11.sp) }
                     }
                 }
             }
             item {
                 TextButton(onClick = vm::load) {
-                    Text("به‌روزرسانی (${state.entries.size.toPersianDigits()} اپ)")
+                    Text("به‌روزرسانی (${visible.size.toPersianDigits()} اپ)")
                 }
             }
         }

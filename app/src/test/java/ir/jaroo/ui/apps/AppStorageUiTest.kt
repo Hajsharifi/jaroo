@@ -157,4 +157,17 @@ class AppStorageUiTest {
         assertTrue(note.contains("Android/data"))
         assertTrue(note.contains("Android/obb"))
     }
+
+    @Test
+    fun theGuideTextNamesBothTaps() {
+        val guide = AppStorageUi.guideText()
+
+        assertTrue(guide.contains("تنظیمات"))
+        assertTrue(guide.contains("حافظه"))
+    }
+
+    @Test
+    fun theEmptySearchTextSaysNothingMatched() {
+        assertTrue(AppStorageUi.emptySearchText().contains("نتیجه"))
+    }
 }
