@@ -1,5 +1,11 @@
 package ir.jaroo.ui.category
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -13,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,6 +38,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,6 +54,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -178,25 +190,34 @@ fun CategoryScreen(tag: String, onBack: () -> Unit = {}) {
             }
         }
 
-        state.message?.let { message ->
-            Card(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer
-                )
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        message,
-                        modifier = Modifier.weight(1f),
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
+        AnimatedVisibility(
+            visible = state.message != null,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
+        ) {
+            state.message?.let { message ->
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                        .animateContentSize(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer
                     )
-                    if (state.lastTrashIds.isNotEmpty()) {
-                        TextButton(onClick = vm::undoTrash) { Text("بازگردانی") }
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            message,
+                            modifier = Modifier.weight(1f),
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        if (state.lastTrashIds.isNotEmpty()) {
+                            TextButton(onClick = vm::undoTrash) { Text("بازگردانی") }
+                        }
                     }
                 }
             }
@@ -204,24 +225,40 @@ fun CategoryScreen(tag: String, onBack: () -> Unit = {}) {
 
         if (!state.isFolderCategory) {
             Surface(
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 3.dp,
-                shadowElevation = 8.dp
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 0.dp,
+                shadowElevation = 8.dp,
+                shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
             ) {
-                Button(
-                    onClick = vm::moveSelectedToTrash,
-                    enabled = state.selectedIds.isNotEmpty() && !state.busy,
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .padding(12.dp)
                 ) {
-                    Text(
-                        if (state.selectedIds.isEmpty()) "موارد را انتخاب کن"
-                        else "انتقال ${state.selectedIds.size.toPersianDigits()} فایل " +
-                            "(${state.selectedBytes.formatBytesPrecise()}) به سبد",
-                        fontSize = 13.sp
-                    )
+                    val totalBytes = state.files.sumOf { it.sizeBytes }
+                    if (totalBytes > 0) {
+                        LinearProgressIndicator(
+                            progress = {
+                                (state.selectedBytes.toFloat() / totalBytes).coerceIn(0f, 1f)
+                            },
+                            modifier = Modifier.fillMaxWidth().height(6.dp),
+                            strokeCap = StrokeCap.Round
+                        )
+                        Spacer(Modifier.size(8.dp))
+                    }
+                    Button(
+                        onClick = vm::moveSelectedToTrash,
+                        enabled = state.selectedIds.isNotEmpty() && !state.busy,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            if (state.selectedIds.isEmpty()) "موارد را انتخاب کن"
+                            else "انتقال ${state.selectedIds.size.toPersianDigits()} فایل " +
+                                "(${state.selectedBytes.formatBytesPrecise()}) به سبد",
+                            fontSize = 13.sp
+                        )
+                    }
                 }
             }
         }
@@ -341,15 +378,31 @@ private fun CategoryHeader(state: CategoryUiState) {
         Column(
             modifier = Modifier
                 .background(Brush.horizontalGradient(StorageGradient))
+                .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(22.dp))
                 .fillMaxWidth()
                 .padding(18.dp)
         ) {
-            Text(
-                state.title,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    state.title,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier.semantics { heading() }
+                )
+                if (state.isWarningCategory) {
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        "⚠ با احتیاط",
+                        fontSize = 10.sp,
+                        color = Color.White,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color.White.copy(alpha = 0.18f))
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
             Spacer(Modifier.size(6.dp))
             Text(
                 if (state.isFolderCategory) {
@@ -556,6 +609,9 @@ private fun FileTile(
                 color = if (checked) MaterialTheme.colorScheme.primary else Color.Transparent,
                 shape = RoundedCornerShape(12.dp)
             )
+            .semantics {
+                contentDescription = file.name + if (checked) "، انتخاب‌شده" else ""
+            }
             .clickable(onClick = onPreview)
     ) {
         MediaThumb(

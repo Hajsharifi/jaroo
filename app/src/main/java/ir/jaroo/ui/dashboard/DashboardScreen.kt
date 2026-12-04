@@ -1,5 +1,7 @@
 package ir.jaroo.ui.dashboard
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,6 +37,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -205,7 +209,17 @@ private fun ScanBlock(state: DashboardState, onScan: () -> Unit) {
 
 @Composable
 private fun StorageRing(usedFraction: Float, modifier: Modifier = Modifier) {
-    Box(modifier, contentAlignment = Alignment.Center) {
+    val animated by animateFloatAsState(
+        targetValue = usedFraction.coerceIn(0f, 1f),
+        animationSpec = tween(700),
+        label = "storage-ring"
+    )
+    Box(
+        modifier = modifier.semantics {
+            contentDescription = "حافظه ${(animated * 100).roundToInt()} درصد پر شده"
+        },
+        contentAlignment = Alignment.Center
+    ) {
         Canvas(Modifier.fillMaxSize()) {
             val stroke = size.minDimension * 0.10f
             val inset = stroke / 2f
@@ -226,7 +240,7 @@ private fun StorageRing(usedFraction: Float, modifier: Modifier = Modifier) {
                     listOf(Color.White, Color(0xFFC7D2FE), Color(0xFF99F6E4), Color.White)
                 ),
                 startAngle = -90f,
-                sweepAngle = 360f * usedFraction.coerceIn(0f, 1f),
+                sweepAngle = 360f * animated,
                 useCenter = false,
                 topLeft = topLeft,
                 size = arcSize,
@@ -235,7 +249,7 @@ private fun StorageRing(usedFraction: Float, modifier: Modifier = Modifier) {
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                "${(usedFraction * 100).roundToInt().toPersianDigits()}٪",
+                "${(animated * 100).roundToInt().toPersianDigits()}٪",
                 color = Color.White,
                 fontSize = 25.sp,
                 fontWeight = FontWeight.Bold

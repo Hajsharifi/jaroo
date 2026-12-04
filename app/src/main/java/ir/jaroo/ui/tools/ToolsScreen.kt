@@ -28,6 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -77,7 +79,12 @@ fun ToolsScreen(
                 ) {
                     TextButton(onClick = onBack) { Text("← بازگشت") }
                     Spacer(Modifier.weight(1f))
-                    Text("ابزارها", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "ابزارها",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.semantics { heading() }
+                    )
                 }
                 Spacer(Modifier.size(8.dp))
                 Box(

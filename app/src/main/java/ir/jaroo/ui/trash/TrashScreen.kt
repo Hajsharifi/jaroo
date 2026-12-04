@@ -31,6 +31,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -78,7 +80,8 @@ fun TrashScreen() {
                     "سبد بازیافت",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = Color.White,
+                    modifier = Modifier.semantics { heading() }
                 )
                 Spacer(Modifier.size(4.dp))
                 Text(
@@ -193,7 +196,7 @@ fun TrashScreen() {
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Refresh,
-                                    contentDescription = null,
+                                    contentDescription = "بازگردانی",
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(Modifier.size(4.dp))

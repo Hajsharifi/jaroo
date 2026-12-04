@@ -1,5 +1,11 @@
 package ir.jaroo.ui.files
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -44,6 +50,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -91,7 +100,8 @@ fun FilesScreen(onBack: () -> Unit = {}) {
                         "فایل‌ها",
                         color = Color.White,
                         fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.semantics { heading() }
                     )
                 }
                 Text(
@@ -117,7 +127,7 @@ fun FilesScreen(onBack: () -> Unit = {}) {
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Filled.Search,
-                        contentDescription = null,
+                        contentDescription = "جست‌وجو",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 },
@@ -155,22 +165,31 @@ fun FilesScreen(onBack: () -> Unit = {}) {
 
         ModeRow(state.mode, vm::setMode)
 
-        state.message?.let { message ->
-            Card(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer
-                )
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+        AnimatedVisibility(
+            visible = state.message != null,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
+        ) {
+            state.message?.let { message ->
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                        .animateContentSize(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer
+                    )
                 ) {
-                    Text(message, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                    if (state.lastTrashIds.isNotEmpty()) {
-                        TextButton(onClick = vm::undoTrash) { Text("بازگردانی") }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(message, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        if (state.lastTrashIds.isNotEmpty()) {
+                            TextButton(onClick = vm::undoTrash) { Text("بازگردانی") }
+                        }
+                        TextButton(onClick = vm::clearMessage) { Text("باشه") }
                     }
-                    TextButton(onClick = vm::clearMessage) { Text("باشه") }
                 }
             }
         }
@@ -419,6 +438,7 @@ private fun FileCell(
         modifier = Modifier
             .aspectRatio(1f)
             .clip(RoundedCornerShape(12.dp))
+            .semantics { contentDescription = file.name }
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {
         MediaThumb(

@@ -2,7 +2,15 @@ package ir.jaroo.ui.models
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -27,7 +36,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -35,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ir.jaroo.ai.ModelInfo
+import ir.jaroo.ui.theme.StorageGradient
 import ir.jaroo.util.formatBytesPrecise
 import ir.jaroo.util.toPersianDigits
 
@@ -59,36 +75,56 @@ fun ModelsScreen() {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Brush.horizontalGradient(StorageGradient))
+                    .padding(16.dp)
             ) {
-                Text("مدل‌های هوش مصنوعی", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.size(4.dp))
-                Text(
-                    "همه‌چیز روی گوشی اجرا می‌شود؛ هیچ فایلی جایی نمی‌رود.",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
+                Column {
+                    Text(
+                        "مدل‌های هوش مصنوعی",
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.semantics { heading() }
+                    )
+                    Spacer(Modifier.size(4.dp))
+                    Text(
+                        "همه‌چیز روی گوشی اجرا می‌شود؛ هیچ فایلی جایی نمی‌رود.",
+                        fontSize = 11.sp,
+                        color = Color.White.copy(alpha = 0.85f)
+                    )
+                }
             }
         }
 
-        state.message?.let { message ->
-            item {
-                Card(colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer
-                )) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            message,
-                            fontSize = 13.sp,
-                            modifier = Modifier.weight(1f)
+        item {
+            AnimatedVisibility(
+                visible = state.message != null,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                state.message?.let { message ->
+                    Card(
+                        modifier = Modifier.animateContentSize(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer
                         )
-                        TextButton(onClick = { vm.clearMessage() }) { Text("باشه") }
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                message,
+                                fontSize = 13.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = { vm.clearMessage() }) { Text("باشه") }
+                        }
                     }
                 }
             }
@@ -96,7 +132,12 @@ fun ModelsScreen() {
 
         item {
             Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                Text("مدل دستیار (چت و پرسش از عکس)", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "مدل دستیار (چت و پرسش از عکس)",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.semantics { heading() }
+                )
                 Spacer(Modifier.size(4.dp))
                 Text(
                     "هر کدام از این‌ها را فعال کنی، دستیار با همان جواب می‌دهد. این انتخاب " +
@@ -129,7 +170,12 @@ fun ModelsScreen() {
 
         item {
             Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                Text("مدل جست‌وجوی معنایی", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "مدل جست‌وجوی معنایی",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.semantics { heading() }
+                )
                 Spacer(Modifier.size(4.dp))
                 Text(
                     "این مدل همیشه و فقط برای جست‌وجوست و با انتخاب مدل دستیار عوض " +
@@ -193,8 +239,12 @@ private fun ModelCard(
 ) {
     val info: ModelInfo = row.info
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        modifier = Modifier.fillMaxWidth().animateContentSize(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -250,7 +300,8 @@ private fun ModelCard(
                 Spacer(Modifier.size(10.dp))
                 LinearProgressIndicator(
                     progress = { row.progress.coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    strokeCap = StrokeCap.Round
                 )
                 Spacer(Modifier.size(6.dp))
                 Row(

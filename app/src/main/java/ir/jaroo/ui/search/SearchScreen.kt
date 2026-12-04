@@ -3,6 +3,12 @@ package ir.jaroo.ui.search
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -45,6 +51,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -135,7 +144,7 @@ fun SearchScreen(
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Filled.Search,
-                            contentDescription = null,
+                            contentDescription = "جست‌وجو",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     },
@@ -207,22 +216,29 @@ fun SearchScreen(
             }
         }
 
-        state.message?.let { message ->
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            AnimatedVisibility(
+                visible = state.message != null,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                state.message?.let { message ->
+                    Card(
+                        modifier = Modifier.animateContentSize(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer
+                        )
                     ) {
-                        Text(message, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                        if (state.lastTrashIds.isNotEmpty()) {
-                            TextButton(onClick = vm::undoTrash) { Text("بازگردانی") }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(message, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                            if (state.lastTrashIds.isNotEmpty()) {
+                                TextButton(onClick = vm::undoTrash) { Text("بازگردانی") }
+                            }
+                            TextButton(onClick = vm::clearMessage) { Text("باشه") }
                         }
-                        TextButton(onClick = vm::clearMessage) { Text("باشه") }
                     }
                 }
             }
@@ -312,7 +328,8 @@ private fun HeaderCard(state: SearchUiState) {
                 "جست‌وجوی معنایی عکس‌ها",
                 fontSize = 21.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.White
+                color = Color.White,
+                modifier = Modifier.semantics { heading() }
             )
             Spacer(Modifier.size(6.dp))
             Text(
@@ -470,6 +487,7 @@ private fun ResultTile(result: RankedResult, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .aspectRatio(1f)
+            .semantics { contentDescription = result.item.name }
             .clickable(onClick = onClick)
     ) {
         MediaThumb(
