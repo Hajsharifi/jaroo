@@ -16,7 +16,9 @@ class AppStorageViewModel(application: Application) : AndroidViewModel(applicati
 
     private val provider = AppStorageStatsProvider(application)
 
-    private val _state = MutableStateFlow(AppStorageUi.pending(AppStorageStatus.Access.MISSING, 0))
+    private val _state = MutableStateFlow(
+        AppStorageUi.pending(AppStorageStatus.Access.MISSING, 0, permissionGranted = false)
+    )
     val state: StateFlow<AppStorageUiState> = _state.asStateFlow()
 
     init {
@@ -33,7 +35,11 @@ class AppStorageViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             val access = withContext(Dispatchers.IO) { provider.checkAccess() }
             val status = AppStorageStatus.access(access.permissionGranted, access.appOpMode)
-            _state.value = AppStorageUi.pending(status, access.appOpMode)
+            _state.value = AppStorageUi.pending(
+                access = status,
+                appOpMode = access.appOpMode,
+                permissionGranted = access.permissionGranted
+            )
 
             val result = withContext(Dispatchers.IO) { provider.read() }
             val diagnostics = result.diagnostics

@@ -38,7 +38,11 @@ class AppStorageUiTest {
 
     @Test
     fun whileLoadingThereIsAlreadyAReportToCopy() {
-        val state = AppStorageUi.pending(AppStorageStatus.Access.MISSING, 3)
+        val state = AppStorageUi.pending(
+            access = AppStorageStatus.Access.MISSING,
+            appOpMode = 3,
+            permissionGranted = false
+        )
 
         assertTrue(state.loading)
         assertNotNull("the report button must exist before the query finishes", state.diagnostics)
@@ -46,9 +50,21 @@ class AppStorageUiTest {
     }
 
     @Test
+    fun thePendingReportKeepsTheRawPermissionCheckApartFromTheAppOp() {
+        val allowed = AppStorageUi.pending(
+            access = AppStorageStatus.Access.GRANTED,
+            appOpMode = 0,
+            permissionGranted = false
+        )
+
+        assertFalse("the raw check said no, so the report must say no", allowed.diagnostics!!.permissionGranted)
+        assertEquals(0, allowed.diagnostics!!.appOpMode)
+    }
+
+    @Test
     fun thePermissionCardShowsUntilTheAccessIsGranted() {
-        val missing = AppStorageUi.pending(AppStorageStatus.Access.MISSING, 3)
-        val rejected = AppStorageUi.pending(AppStorageStatus.Access.REJECTED, 1)
+        val missing = AppStorageUi.pending(AppStorageStatus.Access.MISSING, 3, permissionGranted = false)
+        val rejected = AppStorageUi.pending(AppStorageStatus.Access.REJECTED, 1, permissionGranted = false)
 
         assertTrue(missing.showPermissionCard)
         assertTrue(rejected.showPermissionCard)
@@ -56,7 +72,7 @@ class AppStorageUiTest {
 
     @Test
     fun aGrantedAccessHidesThePermissionCard() {
-        val state = AppStorageUi.pending(AppStorageStatus.Access.GRANTED, 0)
+        val state = AppStorageUi.pending(AppStorageStatus.Access.GRANTED, 0, permissionGranted = true)
 
         assertFalse(state.showPermissionCard)
         assertTrue(state.permissionGranted)

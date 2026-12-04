@@ -37,14 +37,23 @@ data class AppStorageUiState(
 /** Pure state builder for the app-storage screen. */
 object AppStorageUi {
 
-    /** State shown while the sizes are being read. */
-    fun pending(access: AppStorageStatus.Access, appOpMode: Int): AppStorageUiState =
+    /**
+     * State shown while the sizes are being read.
+     *
+     * @param permissionGranted the raw permission check, kept apart from the
+     *   app-op mode so the report never claims more than Android said.
+     */
+    fun pending(
+        access: AppStorageStatus.Access,
+        appOpMode: Int,
+        permissionGranted: Boolean
+    ): AppStorageUiState =
         AppStorageUiState(
             loading = true,
             access = access,
             appOpMode = appOpMode,
             diagnostics = AppStorageDiagnostics(
-                permissionGranted = access == AppStorageStatus.Access.GRANTED,
+                permissionGranted = permissionGranted,
                 appOpMode = appOpMode,
                 appOpLabel = appOpLabel(appOpMode),
                 volumes = emptyList(),
