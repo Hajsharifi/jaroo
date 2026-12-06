@@ -56,6 +56,7 @@ fun DashboardScreen(
     onNavigateToCategory: (String) -> Unit,
     onNavigateToFiles: () -> Unit = {},
     onNavigateToAppStorage: () -> Unit = {},
+    onNavigateToCleanup: () -> Unit = {},
     onNavigateToTools: () -> Unit = {}
 ) {
     val vm: DashboardViewModel = viewModel()
@@ -71,6 +72,7 @@ fun DashboardScreen(
         item { StorageCard(state, onScan = { vm.startScan() }) }
         item { FilesEntryCard(onClick = onNavigateToFiles) }
         item { AppStorageEntryCard(onClick = onNavigateToAppStorage) }
+        item { CleanupEntryCard(state = state, onClick = onNavigateToCleanup) }
         item { ToolsEntryCard(onClick = onNavigateToTools) }
         item { TrendCard(state.trend) }
         item { ForecastCard(state.forecast) }
@@ -385,8 +387,35 @@ private fun FilesEntryCard(onClick: () -> Unit) {
 }
 
 @Composable
-private fun AppStorageEntryCard(onClick: () -> Unit) {
+private fun CleanupEntryCard(state: DashboardState, onClick: () -> Unit) {
+    val steps = ir.jaroo.ui.cleanup.CleanupGuide.steps(state.categories)
+    if (steps.isEmpty()) return
     Card(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("پاک‌سازی هدایت‌شده", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.size(2.dp))
+                Text(
+                    "${ir.jaroo.ui.cleanup.CleanupGuide.totalBytes(steps).formatBytesPrecise()} " +
+                        "قابل آزادسازی در ${steps.size.toPersianDigits()} دسته",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text("›", fontSize = 22.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun AppStorageEntryCard(onClick: () -> Unit) {    Card(
         modifier = Modifier.fillMaxWidth(),
         onClick = onClick,
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)

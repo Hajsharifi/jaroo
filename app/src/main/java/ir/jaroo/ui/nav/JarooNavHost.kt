@@ -74,6 +74,7 @@ fun JarooNavHost(
     val showBar = currentRoute == null ||
         !(currentRoute.startsWith("category") || currentRoute == "files" ||
             currentRoute == "guide" || currentRoute == "appstorage" ||
+            currentRoute == "cleanup-guide" ||
             currentRoute == "tools" || currentRoute == "storage-map" ||
             currentRoute == "photo-insights" || currentRoute == "color-search" ||
             currentRoute == "location-search" || currentRoute == "auto-tags" ||
@@ -136,6 +137,7 @@ fun JarooNavHost(
                     onNavigateToCategory = { tag -> navController.navigate("category/$tag") },
                     onNavigateToFiles = { navController.navigate("files") },
                     onNavigateToAppStorage = { navController.navigate("appstorage") },
+                    onNavigateToCleanup = { navController.navigate("cleanup-guide") },
                     onNavigateToTools = { navController.navigate("tools") }
                 )
             }
@@ -170,6 +172,12 @@ fun JarooNavHost(
             }
             composable("appstorage") {
                 AppStorageScreen(onBack = { navController.popBackStack() })
+            }
+            composable("cleanup-guide") {
+                ir.jaroo.ui.cleanup.CleanupGuideScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenCategory = { tag -> navController.navigate("category/$tag") }
+                )
             }
             composable("tools") {
                 ToolsScreen(
