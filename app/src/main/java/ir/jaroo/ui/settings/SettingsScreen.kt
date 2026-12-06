@@ -68,6 +68,10 @@ fun SettingsScreen(onOpenGuide: () -> Unit = {}) {
         ActivityResultContracts.CreateDocument("text/csv")
     ) { uri -> uri?.let(vm::exportCsv) }
 
+    val htmlWriter = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/html")
+    ) { uri -> uri?.let(vm::exportHtml) }
+
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -294,6 +298,11 @@ fun SettingsScreen(onOpenGuide: () -> Unit = {}) {
                 enabled = !state.busy,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
             ) { Text("خروجی CSV از نتیجهٔ اسکن", fontSize = 12.sp) }
+            Button(
+                onClick = { htmlWriter.launch("jaroo-report.html") },
+                enabled = !state.busy,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+            ) { Text("گزارش HTML حافظه", fontSize = 12.sp) }
         }
 
         SettingsSection("راهنما") {

@@ -79,6 +79,16 @@ class SettingsRepository constructor(
     val scanReminderDays: Flow<Int> =
         data.map { it[SettingsKeys.SCAN_REMINDER_DAYS] ?: SettingsDefaults.SCAN_REMINDER_DAYS }
 
+    val trashReminderEnabled: Flow<Boolean> =
+        data.map {
+            it[SettingsKeys.TRASH_REMINDER_ENABLED] ?: SettingsDefaults.TRASH_REMINDER_ENABLED
+        }
+
+    val trashReminderLastAt: Flow<Long> =
+        data.map {
+            it[SettingsKeys.TRASH_REMINDER_LAST_AT] ?: SettingsDefaults.TRASH_REMINDER_LAST_AT
+        }
+
     val firstRunComplete: Flow<Boolean> =
         data.map { it[SettingsKeys.FIRST_RUN_COMPLETE] ?: SettingsDefaults.FIRST_RUN_COMPLETE }
 
@@ -183,6 +193,14 @@ class SettingsRepository constructor(
 
     suspend fun setScanReminderDays(value: Int) {
         context.jarooSettings.edit { it[SettingsKeys.SCAN_REMINDER_DAYS] = value }
+    }
+
+    suspend fun setTrashReminderEnabled(value: Boolean) {
+        context.jarooSettings.edit { it[SettingsKeys.TRASH_REMINDER_ENABLED] = value }
+    }
+
+    suspend fun setTrashReminderLastAt(value: Long) {
+        context.jarooSettings.edit { it[SettingsKeys.TRASH_REMINDER_LAST_AT] = value }
     }
 
     suspend fun setFirstRunComplete(value: Boolean) {

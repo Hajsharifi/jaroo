@@ -1,4 +1,10 @@
 <resources>
     <string name="app_name">جارو</string>
+    <string name="shortcut_trash">سبد</string>
+    <string name="shortcut_trash_long">باز کردن سبد جارو</string>
+    <string name="shortcut_apps">سهم اپ‌ها</string>
+    <string name="shortcut_apps_long">دیدن سهم اپ‌ها از حافظه</string>
+    <string name="shortcut_search">جست‌وجو</string>
+    <string name="shortcut_search_long">جست‌وجو در فایل‌ها</string>
     <string name="widget_description">فضای آزاد گوشی و شروع سریع اسکن</string>
 </resources>

@@ -4,8 +4,11 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -32,6 +36,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,6 +48,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import ir.jaroo.util.AppStorageSort
+import ir.jaroo.util.AppStorageSorter
 import ir.jaroo.util.formatBytesPrecise
 import ir.jaroo.util.toPersianDigits
 
@@ -54,6 +62,8 @@ fun AppStorageScreen(onBack: () -> Unit = {}) {
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var query by remember { mutableStateOf("") }
+    var sortMode by remember { mutableStateOf(AppStorageSort.TOTAL) }
+    var onlyUnused by remember { mutableStateOf(false) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -234,7 +244,55 @@ fun AppStorageScreen(onBack: () -> Unit = {}) {
             }
         }
 
-        val visible = AppStorageSearch.filter(state.entries, query)
+        if (state.unused.isNotEmpty()) {
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer
+                )
+            ) {
+                Column(Modifier.padding(12.dp)) {
+                    Text(
+                        "اپ‌های بلااستفاده",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "${state.unused.size.toPersianDigits()} اپ در ۶ ماه گذشته باز نشده‌اند · " +
+                            state.unusedBytes.formatBytesPrecise(),
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                    )
+                    TextButton(onClick = { onlyUnused = !onlyUnused }) {
+                        Text(
+                            if (onlyUnused) "نمایش همهٔ اپ‌ها" else "فقط همین‌ها را نشان بده",
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+            }
+        }
+
+        if (state.entries.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                AppStorageSort.entries.forEach { mode ->
+                    FilterChip(
+                        selected = sortMode == mode,
+                        onClick = { sortMode = mode },
+                        label = { Text(sortLabel(mode), fontSize = 11.sp) }
+                    )
+                }
+            }
+        }
+
+        val visible = AppStorageSearch.filter(
+            if (onlyUnused) AppStorageSorter.sort(state.unused, sortMode)
+            else AppStorageSorter.sort(state.entries, sortMode),
+            query
+        )
 
         if (state.entries.isNotEmpty() && visible.isEmpty()) {
             Text(
@@ -256,6 +314,18 @@ fun AppStorageScreen(onBack: () -> Unit = {}) {
                         modifier = Modifier.fillMaxWidth().padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val icon = remember(entry.packageName) {
+                            loadAppIcon(context, entry.packageName)
+                        }
+                        icon?.let {
+                            Image(
+                                bitmap = it,
+                                contentDescription = null,
+                                modifier = Modifier.size(34.dp),
+                                contentScale = ContentScale.Fit
+                            )
+                            Spacer(Modifier.size(10.dp))
+                        }
                         Column(Modifier.weight(1f)) {
                             Text(
                                 entry.label,
@@ -310,4 +380,30 @@ fun AppStorageScreen(onBack: () -> Unit = {}) {
             }
         }
     }
+}
+
+private fun sortLabel(mode: AppStorageSort): String = when (mode) {
+    AppStorageSort.TOTAL -> "کل"
+    AppStorageSort.CACHE -> "کش"
+    AppStorageSort.DATA -> "داده"
+}
+
+private val appIconCache = android.util.LruCache<String, androidx.compose.ui.graphics.ImageBitmap>(96)
+
+/** The app's launcher icon as a bitmap, cached; null when it cannot be read. */
+private fun loadAppIcon(
+    context: Context,
+    packageName: String
+): androidx.compose.ui.graphics.ImageBitmap? {
+    appIconCache.get(packageName)?.let { return it }
+    return runCatching {
+        val drawable = context.packageManager.getApplicationIcon(packageName)
+        val width = drawable.intrinsicWidth.coerceAtLeast(48)
+        val height = drawable.intrinsicHeight.coerceAtLeast(48)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        drawable.setBounds(0, 0, canvas.width, canvas.height)
+        drawable.draw(canvas)
+        bitmap.asImageBitmap().also { appIconCache.put(packageName, it) }
+    }.getOrNull()
 }

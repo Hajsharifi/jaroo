@@ -338,6 +338,21 @@ fun MediaPreviewDialog(
                             ) { Text("اشتراک‌گذاری", fontSize = 11.sp) }
                             TextButton(
                                 onClick = {
+                                    val intent = FileActions.shareIntent(
+                                        context,
+                                        File(path),
+                                        mimeType,
+                                        stripLocation = true
+                                    )
+                                    if (intent == null) {
+                                        actionMessage = "اشتراک‌گذاری ممکن نشد."
+                                    } else {
+                                        runCatching { context.startActivity(intent) }
+                                    }
+                                }
+                            ) { Text("اشتراک بدون موقعیت", fontSize = 11.sp) }
+                            TextButton(
+                                onClick = {
                                     val intent = FileActions.openIntent(context, File(path), mimeType)
                                     if (intent == null) {
                                         actionMessage = "برنامه‌ای برای باز کردن پیدا نشد."

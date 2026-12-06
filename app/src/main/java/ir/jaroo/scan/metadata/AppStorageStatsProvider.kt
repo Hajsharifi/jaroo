@@ -88,8 +88,7 @@ class AppStorageStatsProvider(private val context: Context) {
             get() = diagnostics.source
     }
 
-    fun checkAccess(): Access {
-        val appOps = context.getSystemService(AppOpsManager::class.java)
+    fun checkAccess(): Access {        val appOps = context.getSystemService(AppOpsManager::class.java)
         val permissionGranted = context.checkSelfPermission(
             Manifest.permission.PACKAGE_USAGE_STATS
         ) == PackageManager.PERMISSION_GRANTED
@@ -105,6 +104,27 @@ class AppStorageStatsProvider(private val context: Context) {
             appOpMode = appOpMode,
             appOpLabel = appOpLabel(appOpMode)
         )
+    }
+
+    /**
+     * Last time each package was used, in epoch ms.
+     *
+     * Uses the same usage-access permission the sizes need. A package with no
+     * record is simply absent, never guessed.
+     */
+    fun readUsage(nowMs: Long = System.currentTimeMillis()): Map<String, Long> {
+        val manager = context.getSystemService(android.app.usage.UsageStatsManager::class.java)
+            ?: return emptyMap()
+        val begin = nowMs - 2L * 365 * 24 * 60 * 60 * 1000
+        return runCatching {
+            manager.queryUsageStats(
+                android.app.usage.UsageStatsManager.INTERVAL_YEARLY,
+                begin,
+                nowMs
+            ).orEmpty()
+                .groupBy { it.packageName }
+                .mapValues { (_, stats) -> stats.maxOf { it.lastTimeUsed } }
+        }.getOrDefault(emptyMap())
     }
 
     fun read(): Result {

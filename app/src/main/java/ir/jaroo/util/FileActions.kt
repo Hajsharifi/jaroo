@@ -16,14 +16,47 @@ import java.util.zip.ZipOutputStream
  */
 object FileActions {
 
-    fun shareIntent(context: Context, file: File, mimeType: String?): Intent? =
+    fun shareIntent(
+        context: Context,
+        file: File,
+        mimeType: String?,
+        stripLocation: Boolean = false
+    ): Intent? =
         runCatching {
-            val uri = uriFor(context, file)
+            val target = if (stripLocation) stripLocation(context, file) ?: file else file
+            val uri = uriFor(context, target)
             Intent(Intent.ACTION_SEND)
                 .setType(mimeType?.takeIf { it.isNotBlank() } ?: "*/*")
                 .putExtra(Intent.EXTRA_STREAM, uri)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }.getOrNull()
+
+    /**
+     * Copies [file] into the cache and removes its GPS tags, so a shared photo
+     * does not reveal where it was taken. Returns null when the format cannot
+     * be edited, and the caller falls back to the original file.
+     */
+    fun stripLocation(context: Context, file: File): File? = runCatching {
+        val dir = File(context.cacheDir, "share").apply { mkdirs() }
+        val copy = File(dir, file.name)
+        file.copyTo(copy, overwrite = true)
+        val exif = android.media.ExifInterface(copy.absolutePath)
+        GPS_TAGS.forEach { tag -> exif.setAttribute(tag, null) }
+        exif.saveAttributes()
+        copy
+    }.getOrNull()
+
+    private val GPS_TAGS = listOf(
+        android.media.ExifInterface.TAG_GPS_LATITUDE,
+        android.media.ExifInterface.TAG_GPS_LATITUDE_REF,
+        android.media.ExifInterface.TAG_GPS_LONGITUDE,
+        android.media.ExifInterface.TAG_GPS_LONGITUDE_REF,
+        android.media.ExifInterface.TAG_GPS_ALTITUDE,
+        android.media.ExifInterface.TAG_GPS_ALTITUDE_REF,
+        android.media.ExifInterface.TAG_GPS_TIMESTAMP,
+        android.media.ExifInterface.TAG_GPS_DATESTAMP,
+        android.media.ExifInterface.TAG_GPS_PROCESSING_METHOD
+    )
 
     fun shareManyIntent(context: Context, files: List<File>, mimeType: String?): Intent? {
         if (files.isEmpty()) return null

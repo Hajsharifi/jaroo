@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import ir.jaroo.scan.metadata.AppStorageStatsProvider
 import ir.jaroo.util.AppStorageStatus
+import ir.jaroo.util.UnusedApps
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -47,11 +48,16 @@ class AppStorageViewModel(application: Application) : AndroidViewModel(applicati
                 diagnostics.permissionGranted,
                 diagnostics.appOpMode
             )
+            val unused = withContext(Dispatchers.IO) {
+                val usage = provider.readUsage()
+                UnusedApps.select(result.entries, usage, System.currentTimeMillis())
+            }
             _state.value = AppStorageUi.loaded(
                 access = finalStatus,
                 appOpMode = diagnostics.appOpMode,
                 entries = result.entries,
-                diagnostics = diagnostics
+                diagnostics = diagnostics,
+                unused = unused
             )
         }
     }

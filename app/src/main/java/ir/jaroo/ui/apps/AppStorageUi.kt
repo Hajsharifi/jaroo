@@ -5,6 +5,7 @@ import ir.jaroo.scan.metadata.AppStorageDiagnostics
 import ir.jaroo.util.AppStorageEntry
 import ir.jaroo.util.AppStorageRanking
 import ir.jaroo.util.AppStorageStatus
+import ir.jaroo.util.UnusedApps
 
 /** Everything the app-storage screen shows, in one immutable state. */
 data class AppStorageUiState(
@@ -16,10 +17,15 @@ data class AppStorageUiState(
     val source: String = "android",
     val failures: Int = 0,
     val diagnostics: AppStorageDiagnostics? = null,
-    val message: String? = null
+    val message: String? = null,
+    /** Apps Android says have not been opened for a long time. */
+    val unused: List<AppStorageEntry> = emptyList()
 ) {
     val totalBytes: Long
         get() = AppStorageRanking.total(entries)
+
+    val unusedBytes: Long
+        get() = UnusedApps.totalBytes(unused)
 
     /** True when Android will report the sizes. */
     val permissionGranted: Boolean
@@ -73,7 +79,8 @@ object AppStorageUi {
         access: AppStorageStatus.Access,
         appOpMode: Int,
         entries: List<AppStorageEntry>,
-        diagnostics: AppStorageDiagnostics
+        diagnostics: AppStorageDiagnostics,
+        unused: List<AppStorageEntry> = emptyList()
     ): AppStorageUiState {
         val ranked = AppStorageRanking.rank(entries)
         val source = diagnostics.source
@@ -89,7 +96,8 @@ object AppStorageUi {
                 access = access,
                 hasEntries = ranked.isNotEmpty(),
                 usedScanFallback = source == "scan"
-            )
+            ),
+            unused = unused
         )
     }
 

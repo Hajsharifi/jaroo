@@ -18,6 +18,7 @@ import ir.jaroo.scan.TagRefilter
 import ir.jaroo.service.ScanReminder
 import ir.jaroo.util.CrashReporter
 import ir.jaroo.util.CsvExporter
+import ir.jaroo.util.StorageReportHtml
 import ir.jaroo.scan.detect.TagConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -158,8 +159,64 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun exportCsv(uri: Uri) {
+    fun exportHtml(uri: Uri) {
         viewModelScope.launch {
+            _state.value = _state.value.copy(busy = true, message = null)
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val session = scanRepo.getLatestSession() ?: return@runCatching false
+                    val files = fileRepo.getAllFilesBySession(session.id)
+                    val byKind = files
+                        .groupBy { it.kind ?: "OTHER" }
+                        .map { (kind, list) ->
+                            StorageReportHtml.Row(
+                                label = kindLabel(kind),
+                                bytes = list.sumOf { it.sizeBytes }
+                            )
+                        }
+                        .sortedByDescending { it.bytes }
+                    val total = files.sumOf { it.sizeBytes }
+                    val free = runCatching {
+                        android.os.StatFs(
+                            android.os.Environment.getExternalStorageDirectory().absolutePath
+                        ).availableBytes
+                    }.getOrDefault(0L)
+                    val html = StorageReportHtml.build(
+                        generatedAtMs = System.currentTimeMillis(),
+                        totalBytes = total,
+                        freeBytes = free,
+                        categories = byKind,
+                        apps = emptyList()
+                    )
+                    getApplication<Application>().contentResolver
+                        .openOutputStream(uri)
+                        ?.use { it.write(html.toByteArray(Charsets.UTF_8)) }
+                        ?: return@runCatching false
+                    true
+                }.getOrDefault(false)
+            }
+            _state.value = _state.value.copy(
+                busy = false,
+                message = if (ok) {
+                    "گزارش HTML ذخیره شد."
+                } else {
+                    "ذخیرهٔ گزارش ناموفق بود؛ اول یک اسکن انجام بده."
+                }
+            )
+        }
+    }
+
+    private fun kindLabel(kind: String): String = when (kind) {
+        "PHOTO" -> "عکس"
+        "VIDEO" -> "ویدیو"
+        "AUDIO" -> "صدا"
+        "DOCUMENT" -> "سند"
+        "ARCHIVE" -> "آرشیو"
+        "APK" -> "برنامهٔ نصب"
+        else -> "سایر"
+    }
+
+    fun exportCsv(uri: Uri) {        viewModelScope.launch {
             _state.value = _state.value.copy(busy = true, message = null)
             val ok = withContext(Dispatchers.IO) {
                 runCatching {

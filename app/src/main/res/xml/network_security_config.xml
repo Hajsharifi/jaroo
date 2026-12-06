@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Jaroo only talks to the network to download a model, and every model URL is
+  HTTPS. Cleartext is refused outright so a misconfigured URL can never leak
+  traffic in the clear.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>
