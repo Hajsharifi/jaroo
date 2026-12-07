@@ -51,6 +51,7 @@ data class SearchUiState(
     val batchSize: Int = 200,
     val dimension: Int = 256,
     val history: List<String> = emptyList(),
+    val savedSearches: List<String> = emptyList(),
     val lastTrashIds: List<Long> = emptyList(),
     val message: String? = null
 ) {
@@ -101,6 +102,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
             val count = withContext(Dispatchers.IO) { semanticDao.countByKind("PHOTO") }
             val dimension = runCatching { settings.indexDimension.first() }.getOrDefault(256)
             val history = runCatching { settings.searchHistory.first() }.getOrDefault(emptyList())
+            val saved = runCatching { settings.savedSearches.first() }.getOrDefault(emptyList())
             embedding.setOutputSize(dimension)
             _state.update {
                 it.copy(
@@ -108,7 +110,8 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
                     modelLoaded = embedding.isLoaded,
                     indexedCount = count,
                     dimension = dimension,
-                    history = history
+                    history = history,
+                    savedSearches = saved
                 )
             }
         }
@@ -333,6 +336,21 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
     fun clearHistory() {
         _state.update { it.copy(history = emptyList()) }
         viewModelScope.launch { runCatching { settings.setSearchHistory(emptyList()) } }
+    }
+
+    /** Pins the current query as a saved search. */
+    fun saveCurrentSearch() {
+        val query = _state.value.query.trim()
+        if (query.isEmpty()) return
+        val saved = SearchHistory.add(_state.value.savedSearches, query, max = 20)
+        _state.update { it.copy(savedSearches = saved) }
+        viewModelScope.launch { runCatching { settings.setSavedSearches(saved) } }
+    }
+
+    fun removeSavedSearch(query: String) {
+        val saved = SearchHistory.remove(_state.value.savedSearches, query)
+        _state.update { it.copy(savedSearches = saved) }
+        viewModelScope.launch { runCatching { settings.setSavedSearches(saved) } }
     }
 
     fun undoTrash() {

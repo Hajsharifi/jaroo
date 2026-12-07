@@ -183,9 +183,46 @@ fun SearchScreen(
                             fontSize = 12.sp
                         )
                     }
+                    if (state.query.isNotBlank()) {
+                        TextButton(onClick = vm::saveCurrentSearch) {
+                            Text("ذخیره", fontSize = 11.sp)
+                        }
+                    }
                     if (state.history.isNotEmpty()) {
                         TextButton(onClick = vm::clearHistory) {
                             Text("پاک‌کردن تاریخچه", fontSize = 11.sp)
+                        }
+                    }
+                }
+
+                if (state.savedSearches.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        state.savedSearches.forEach { query ->
+                            FilterChip(
+                                selected = false,
+                                onClick = { vm.useHistory(query) },
+                                label = {
+                                    Text(
+                                        query,
+                                        fontSize = 10.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                trailingIcon = {
+                                    Text(
+                                        "×",
+                                        fontSize = 12.sp,
+                                        modifier = Modifier.clickable { vm.removeSavedSearch(query) }
+                                    )
+                                }
+                            )
                         }
                     }
                 }

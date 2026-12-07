@@ -27,6 +27,7 @@ object SettingsKeys {
     val THEME_MODE = intPreferencesKey("theme_mode")
     val PINNED_PATHS = stringSetPreferencesKey("pinned_paths")
     val SEARCH_HISTORY = stringPreferencesKey("search_history")
+    val SAVED_SEARCHES = stringPreferencesKey("saved_searches")
     val INDEX_DIMENSION = intPreferencesKey("index_dimension")
     val SCAN_REMINDER_ENABLED = booleanPreferencesKey("scan_reminder_enabled")
     val SCAN_REMINDER_DAYS = intPreferencesKey("scan_reminder_days")

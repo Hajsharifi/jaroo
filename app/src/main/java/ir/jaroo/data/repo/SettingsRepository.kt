@@ -68,6 +68,14 @@ class SettingsRepository constructor(
                 ?: emptyList()
         }
 
+    val savedSearches: Flow<List<String>> =
+        data.map { prefs ->
+            prefs[SettingsKeys.SAVED_SEARCHES]
+                ?.split('\n')
+                ?.filter { it.isNotBlank() }
+                ?: emptyList()
+        }
+
     val indexDimension: Flow<Int> =
         data.map { it[SettingsKeys.INDEX_DIMENSION] ?: SettingsDefaults.INDEX_DIMENSION }
 
@@ -180,6 +188,12 @@ class SettingsRepository constructor(
     suspend fun setSearchHistory(queries: List<String>) {
         context.jarooSettings.edit {
             it[SettingsKeys.SEARCH_HISTORY] = queries.joinToString("\n")
+        }
+    }
+
+    suspend fun setSavedSearches(queries: List<String>) {
+        context.jarooSettings.edit {
+            it[SettingsKeys.SAVED_SEARCHES] = queries.joinToString("\n")
         }
     }
 
