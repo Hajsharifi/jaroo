@@ -45,6 +45,8 @@ data class SettingsUiState(
     val indexDimension: Int = 256,
     val scanReminderEnabled: Boolean = false,
     val scanReminderDays: Int = 7,
+    val periodicScanEnabled: Boolean = false,
+    val pinEnabled: Boolean = false,
     val message: String? = null,
     val busy: Boolean = false,
     val lastCrash: String? = null
@@ -80,6 +82,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             val dimension = settings.indexDimension.first()
             val reminderEnabled = settings.scanReminderEnabled.first()
             val reminderDays = settings.scanReminderDays.first()
+            val periodicScan = settings.periodicScanEnabled.first()
+            val pinEnabled = settings.appPinEnabled.first()
 
             _state.value = SettingsUiState(
                 minDuplicateKb = minKb,
@@ -95,6 +99,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 indexDimension = dimension,
                 scanReminderEnabled = reminderEnabled,
                 scanReminderDays = reminderDays,
+                periodicScanEnabled = periodicScan,
+                pinEnabled = pinEnabled,
                 lastCrash = CrashReporter.lastCrash(application)
             )
         }
@@ -144,6 +150,52 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                     "یادآور اسکن روشن شد."
                 } else {
                     "یادآور اسکن خاموش شد."
+                }
+            )
+        }
+    }
+
+    /** Sets or replaces the PIN. At least 4 digits. */
+    fun enablePin(pin: String) {
+        val clean = pin.trim()
+        if (clean.length < 4) {
+            _state.value = _state.value.copy(message = "PIN باید حداقل ۴ رقم باشد.")
+            return
+        }
+        viewModelScope.launch {
+            settings.setAppPin(clean)
+            _state.value = _state.value.copy(
+                pinEnabled = true,
+                message = "قفل برنامه فعال شد."
+            )
+        }
+    }
+
+    /** Clears the PIN; requires the current one. */
+    fun disablePin(pin: String) {
+        viewModelScope.launch {
+            val ok = runCatching { settings.verifyAppPin(pin.trim()) }.getOrDefault(false)
+            if (ok) {
+                settings.clearAppPin()
+                _state.value = _state.value.copy(
+                    pinEnabled = false,
+                    message = "قفل برنامه غیرفعال شد."
+                )
+            } else {
+                _state.value = _state.value.copy(message = "PIN اشتباه است.")
+            }
+        }
+    }
+
+    fun setPeriodicScan(enabled: Boolean) {
+        _state.value = _state.value.copy(periodicScanEnabled = enabled)
+        viewModelScope.launch {
+            settings.setPeriodicScanEnabled(enabled)
+            _state.value = _state.value.copy(
+                message = if (enabled) {
+                    "اسکن خودکار روشن شد؛ اگر اسکن پشت‌سرهم به‌موقع انجام شود، خودبه‌خود اسکن می‌کند."
+                } else {
+                    "اسکن خودکار خاموش شد."
                 }
             )
         }

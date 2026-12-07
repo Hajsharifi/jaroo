@@ -206,12 +206,28 @@ object JarooMigrations {
         }
     }
 
+    /**
+     * Version 7 adds user-given names for face clusters. Additive only.
+     */
+    val MIGRATION_6_7 = object : Migration(6, 7) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `face_clusters` (" +
+                    "`clusterId` INTEGER NOT NULL, " +
+                    "`name` TEXT NOT NULL, " +
+                    "`updatedAt` INTEGER NOT NULL, " +
+                    "PRIMARY KEY(`clusterId`))"
+            )
+        }
+    }
+
     /** Every migration the app knows, in order. */
     val ALL: Array<Migration> = arrayOf(
         MIGRATION_1_2,
         MIGRATION_2_3,
         MIGRATION_3_4,
         MIGRATION_4_5,
-        MIGRATION_5_6
+        MIGRATION_5_6,
+        MIGRATION_6_7
     )
 }

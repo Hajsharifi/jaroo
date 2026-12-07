@@ -64,7 +64,7 @@ class MigrationTest {
         assertEquals("/sdcard/Download/gone.zip", trash!!.originalPath)
         assertEquals(TrashState.TRASHED, trash.state)
 
-        assertEquals(6, userVersion(db))
+        assertEquals(7, userVersion(db))
     }
 
     @Test
@@ -82,7 +82,7 @@ class MigrationTest {
         assertEquals(TrashState.RESTORED, restored.state)
         assertTrue(restored.isRestored)
 
-        assertEquals(6, userVersion(db))
+        assertEquals(7, userVersion(db))
     }
 
     @Test
@@ -95,7 +95,7 @@ class MigrationTest {
         val file = runBlocking { db.fileDao().getById(1) }!!
         assertEquals("/sdcard/DCIM/keep.jpg", file.path)
         assertEquals("PHOTO", file.kind)
-        assertEquals(6, userVersion(db))
+        assertEquals(7, userVersion(db))
 
         val folderId = runBlocking {
             db.emptyFolderDao().insert(
@@ -142,7 +142,7 @@ class MigrationTest {
 
         val db = open(name)
 
-        assertEquals(6, userVersion(db))
+        assertEquals(7, userVersion(db))
         db.photoMetadataDao().upsert(
             PhotoMetadata(
                 path = "/sdcard/DCIM/keep.jpg",
@@ -165,7 +165,7 @@ class MigrationTest {
 
         val db = open(name)
 
-        assertEquals(6, userVersion(db))
+        assertEquals(7, userVersion(db))
         db.faceSampleDao().upsertAll(
             listOf(
                 FaceSample(
@@ -206,12 +206,26 @@ class MigrationTest {
     }
 
     @Test
+    fun upgradeFromVersionSixAddsFaceClusterNames() = runBlocking {
+        val name = "migration-face-names.db"
+        createDatabase(name, version = 6)
+
+        val db = open(name)
+
+        assertEquals(7, userVersion(db))
+        db.faceClusterDao().upsert(ir.jaroo.data.db.entity.FaceCluster(clusterId = 3, name = "مامان"))
+        assertEquals("مامان", db.faceClusterDao().nameOf(3))
+        db.faceClusterDao().delete(3)
+        assertEquals(null, db.faceClusterDao().nameOf(3))
+    }
+
+    @Test
     fun freshInstallCreatesUsableDatabase() = runBlocking {
         val name = "migration-fresh.db"
         context.deleteDatabase(name)
 
         val db = open(name)
-        assertEquals(6, userVersion(db))
+        assertEquals(7, userVersion(db))
         assertEquals(0, db.semanticDao().count())
 
         val id = db.fileDao().insert(

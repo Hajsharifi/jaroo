@@ -28,6 +28,7 @@ import ir.jaroo.scan.detect.DefaultFileHasherWrapper
 import ir.jaroo.scan.detect.TagConfig
 import ir.jaroo.scan.metadata.AndroidMediaMetadataReader
 import ir.jaroo.util.hasAllFilesAccess
+import ir.jaroo.widget.CompactWidgetProvider
 import ir.jaroo.widget.StorageWidgetProvider
 import ir.jaroo.widget.WidgetSnapshot
 import kotlinx.coroutines.CoroutineScope
@@ -271,6 +272,7 @@ class ScanService : Service() {
             WidgetSnapshot.save(this, filesSeen, bytesScanned, System.currentTimeMillis())
         }
         StorageWidgetProvider.updateAll(this)
+        CompactWidgetProvider.updateAll(this)
         val manager = getSystemService(NotificationManager::class.java)
         val notification = if (error != null) {
             ScanNotifications.failedNotification(this, error)

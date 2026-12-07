@@ -31,6 +31,9 @@ object SettingsKeys {
     val INDEX_DIMENSION = intPreferencesKey("index_dimension")
     val SCAN_REMINDER_ENABLED = booleanPreferencesKey("scan_reminder_enabled")
     val SCAN_REMINDER_DAYS = intPreferencesKey("scan_reminder_days")
+    val PERIODIC_SCAN_ENABLED = booleanPreferencesKey("periodic_scan_enabled")
+    val APP_PIN_HASH = stringPreferencesKey("app_pin_hash")
+    val APP_PIN_ENABLED = booleanPreferencesKey("app_pin_enabled")
     val TRASH_REMINDER_ENABLED = booleanPreferencesKey("trash_reminder_enabled")
     val TRASH_REMINDER_LAST_AT = longPreferencesKey("trash_reminder_last_at")
     val FIRST_RUN_COMPLETE = booleanPreferencesKey("first_run_complete")
@@ -60,7 +63,9 @@ object SettingsDefaults {
     const val INDEX_DIMENSION = 256
     const val SCAN_REMINDER_ENABLED = false
     const val SCAN_REMINDER_DAYS = 7
+    const val PERIODIC_SCAN_ENABLED = false
     const val TRASH_REMINDER_ENABLED = true
+    const val APP_PIN_ENABLED = false
     const val TRASH_REMINDER_LAST_AT = 0L
     const val FIRST_RUN_COMPLETE = false
     const val ALL_FILES_ACCESS_GRANTED = false

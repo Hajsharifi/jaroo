@@ -8,6 +8,7 @@ import ir.jaroo.data.prefs.jarooSettings
 import ir.jaroo.scan.ScanPhase
 import ir.jaroo.scan.ScanProgress
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 class SettingsRepository constructor(
@@ -86,6 +87,49 @@ class SettingsRepository constructor(
 
     val scanReminderDays: Flow<Int> =
         data.map { it[SettingsKeys.SCAN_REMINDER_DAYS] ?: SettingsDefaults.SCAN_REMINDER_DAYS }
+
+    val periodicScanEnabled: Flow<Boolean> =
+        data.map {
+            it[SettingsKeys.PERIODIC_SCAN_ENABLED] ?: SettingsDefaults.PERIODIC_SCAN_ENABLED
+        }
+
+    val appPinEnabled: Flow<Boolean> =
+        data.map {
+            it[SettingsKeys.APP_PIN_ENABLED] ?: SettingsDefaults.APP_PIN_ENABLED
+        }
+
+    /** Stored as a salted hash; never the raw PIN. */
+    val appPinHash: Flow<String> =
+        data.map { it[SettingsKeys.APP_PIN_HASH] ?: "" }
+
+    suspend fun setAppPin(pin: String) {
+        context.jarooSettings.edit {
+            it[SettingsKeys.APP_PIN_HASH] = hashPin(pin)
+            it[SettingsKeys.APP_PIN_ENABLED] = true
+        }
+    }
+
+    suspend fun clearAppPin() {
+        context.jarooSettings.edit {
+            it.remove(SettingsKeys.APP_PIN_HASH)
+            it[SettingsKeys.APP_PIN_ENABLED] = false
+        }
+    }
+
+    /** Verifies [pin] against the stored hash. */
+    suspend fun verifyAppPin(pin: String): Boolean {
+        val stored = appPinHash.first()
+        if (stored.isBlank()) return false
+        return hashPin(pin) == stored
+    }
+
+    private fun hashPin(pin: String): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        // A fixed, app-specific salt: the goal is to avoid plain-text PINs at rest,
+        // not to resist offline attack on a stolen device.
+        val salted = "jaroo:$pin:pin".toByteArray(Charsets.UTF_8)
+        return digest.digest(salted).joinToString("") { "%02x".format(it) }
+    }
 
     val trashReminderEnabled: Flow<Boolean> =
         data.map {
@@ -211,6 +255,10 @@ class SettingsRepository constructor(
 
     suspend fun setTrashReminderEnabled(value: Boolean) {
         context.jarooSettings.edit { it[SettingsKeys.TRASH_REMINDER_ENABLED] = value }
+    }
+
+    suspend fun setPeriodicScanEnabled(value: Boolean) {
+        context.jarooSettings.edit { it[SettingsKeys.PERIODIC_SCAN_ENABLED] = value }
     }
 
     suspend fun setTrashReminderLastAt(value: Long) {

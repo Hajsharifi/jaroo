@@ -55,6 +55,7 @@ fun SettingsScreen(onOpenGuide: () -> Unit = {}) {
 
     var confirmRestore by remember { mutableStateOf(false) }
     var restoreUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var pinDialog by remember { mutableStateOf<String?>(null) } // "set" | "disable" | null
 
     val backupWriter = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream")
@@ -240,6 +241,51 @@ fun SettingsScreen(onOpenGuide: () -> Unit = {}) {
                     onSelect = vm::setScanReminderDays
                 )
             }
+            Divider()
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("اسکن خودکار", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        "اگر اسکن به‌موقع انجام نشده باشد، خودش اسکن را شروع می‌کند؛ " +
+                            "اگر اندروید اجازه ندهد، اعلان یادآوری می‌فرستد.",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = state.periodicScanEnabled,
+                    onCheckedChange = vm::setPeriodicScan
+                )
+            }
+        }
+
+        SettingsSection("قفل برنامه") {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("قفل با PIN", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        "باز کردن برنامه نیاز به ۴ رقم دارد. اگر فراموش کنی، باید دادهٔ " +
+                            "برنامه پاک شود؛ فقط قفل ساده است، نه رمزنگاری.",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = state.pinEnabled,
+                    onCheckedChange = { if (it) pinDialog = "set" else pinDialog = "disable" }
+                )
+            }
+            if (state.pinEnabled) {
+                Button(onClick = { pinDialog = "set" }, modifier = Modifier.padding(top = 4.dp)) {
+                    Text("تغییر PIN", fontSize = 12.sp)
+                }
+            }
         }
 
         SettingsSection("مدل هوش مصنوعی") {
@@ -364,6 +410,36 @@ fun SettingsScreen(onOpenGuide: () -> Unit = {}) {
         }
 
         androidx.compose.foundation.layout.Spacer(Modifier.size(24.dp))
+    }
+
+    pinDialog?.let { mode ->
+        var input by remember(mode) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { pinDialog = null },
+            title = { Text(if (mode == "set") "PIN جدید" else "PIN فعلی را وارد کن") },
+            text = {
+                androidx.compose.material3.OutlinedTextField(
+                    value = input,
+                    onValueChange = { if (it.all { c -> c.isDigit() }) input = it.take(8) },
+                    label = { Text("PIN (حداقل ۴ رقم)") },
+                    singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (mode == "set") vm.enablePin(input) else vm.disablePin(input)
+                        pinDialog = null
+                    }
+                ) { Text(if (mode == "set") "فعال‌سازی" else "غیرفعال‌سازی") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pinDialog = null }) { Text("انصراف") }
+            }
+        )
     }
 
     if (confirmRestore) {

@@ -52,6 +52,7 @@ fun FaceClustersScreen(onBack: () -> Unit = {}) {
     val state by vm.state.collectAsStateWithLifecycle()
     var preview by remember { mutableStateOf<ScannedFile?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
+    var renameTarget by remember { mutableStateOf<Pair<Int, String>?>(null) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -166,15 +167,21 @@ fun FaceClustersScreen(onBack: () -> Unit = {}) {
                                 corner = 0.dp
                             )
                             Text(
-                                "${cluster.count.toPersianDigits()} عکس",
+                                "${cluster.name ?: "گروه ${(cluster.id + 1).toPersianDigits()}"} · ${cluster.count.toPersianDigits()}",
                                 fontSize = 10.sp,
                                 color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
                                     .fillMaxWidth()
                                     .background(Color.Black.copy(alpha = 0.6f))
                                     .padding(horizontal = 4.dp, vertical = 3.dp)
                             )
+                            TextButton(
+                                onClick = { renameTarget = cluster.id to (cluster.name ?: "") },
+                                modifier = Modifier.align(Alignment.TopEnd)
+                            ) { Text("نام", fontSize = 11.sp, color = Color.White) }
                         }
                     }
                 }
@@ -184,9 +191,10 @@ fun FaceClustersScreen(onBack: () -> Unit = {}) {
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val selectedName = state.clusters.firstOrNull { it.id == selected }?.name
                 Text(
-                    "گروه ${(selected + 1).toPersianDigits()} · " +
-                        "${state.results.size.toPersianDigits()} عکس",
+                    (selectedName ?: "گروه ${(selected + 1).toPersianDigits()}") +
+                        " · ${state.results.size.toPersianDigits()} عکس",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f)
@@ -229,6 +237,33 @@ fun FaceClustersScreen(onBack: () -> Unit = {}) {
                 }
             }
         }
+    }
+
+    renameTarget?.let { (clusterId, current) ->
+        var input by remember(clusterId) { mutableStateOf(current) }
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            title = { Text("نام‌گذاری گروه") },
+            text = {
+                androidx.compose.material3.OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    label = { Text("نام (مثلاً «مامان»)") },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        vm.renameCluster(clusterId, input)
+                        renameTarget = null
+                    }
+                ) { Text("ذخیره") }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameTarget = null }) { Text("انصراف") }
+            }
+        )
     }
 
     if (confirmClear) {

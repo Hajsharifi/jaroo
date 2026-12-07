@@ -55,7 +55,8 @@ fun ToolsScreen(
     onOpenOcr: () -> Unit = {},
     onOpenAppMedia: () -> Unit = {},
     onOpenTimeline: () -> Unit = {},
-    onOpenArchive: () -> Unit = {}
+    onOpenArchive: () -> Unit = {},
+    onOpenBatchRename: () -> Unit = {}
 ) {
     val tools = listOf(
         Tool("🗺", "نقشهٔ حافظه", "پوشه‌های بزرگ روی یک نقشهٔ رنگی", onOpenStorageMap),
@@ -67,7 +68,8 @@ fun ToolsScreen(
         Tool("🔤", "OCR فارسی و انگلیسی", "خواندن متن از عکس", onOpenOcr),
         Tool("📦", "مدیای اپ‌ها", "واتساپ و تلگرام، تفکیک‌شده بر اساس نوع", onOpenAppMedia),
         Tool("🗓", "نمای زمانی عکس‌ها", "کدام ماه بیشترین عکس را دارد", onOpenTimeline),
-        Tool("🗜", "مدیریت آرشیو", "دیدن محتوای zip و استخراج امن", onOpenArchive)
+        Tool("🗜", "مدیریت آرشیو", "دیدن محتوای zip و استخراج امن", onOpenArchive),
+        Tool("✏️", "تغییر نام گروهی", "نام‌گذاری دسته‌ای عکس‌ها", onOpenBatchRename)
     )
 
     LazyVerticalGrid(

@@ -27,7 +27,8 @@ data class FaceClusterView(
     val id: Int,
     val count: Int,
     val paths: List<String>,
-    val representativePath: String
+    val representativePath: String,
+    val name: String? = null
 )
 
 data class FaceClustersUiState(
@@ -47,6 +48,7 @@ class FaceClustersViewModel(application: Application) : AndroidViewModel(applica
     private val fileRepo by lazy { FileRepository(db) }
     private val scanRepo by lazy { ScanRepository(db) }
     private val faceDao by lazy { db.faceSampleDao() }
+    private val faceClusterDao by lazy { db.faceClusterDao() }
     private val embedding = EmbeddingProvider.engine
     private val indexer by lazy {
         FaceClusteringIndexer(
@@ -69,6 +71,8 @@ class FaceClustersViewModel(application: Application) : AndroidViewModel(applica
     fun refresh() {
         viewModelScope.launch {
             val samples = withContext(Dispatchers.IO) { faceDao.all() }
+            val names = withContext(Dispatchers.IO) { faceClusterDao.all() }
+                .associate { it.clusterId to it.name }
             val clusters = samples
                 .filter { it.clusterId >= 0 }
                 .groupBy { it.clusterId }
@@ -78,7 +82,8 @@ class FaceClustersViewModel(application: Application) : AndroidViewModel(applica
                         id = id,
                         count = paths.size,
                         paths = paths,
-                        representativePath = paths.first()
+                        representativePath = paths.first(),
+                        name = names[id]
                     )
                 }
                 .sortedByDescending { it.count }
@@ -174,9 +179,29 @@ class FaceClustersViewModel(application: Application) : AndroidViewModel(applica
         _state.value = _state.value.copy(selectedCluster = null, results = emptyList())
     }
 
+    /** Rename a cluster; an empty name clears it. */
+    fun renameCluster(id: Int, name: String) {
+        viewModelScope.launch {
+            val trimmed = name.trim()
+            withContext(Dispatchers.IO) {
+                if (trimmed.isEmpty()) {
+                    faceClusterDao.delete(id)
+                } else {
+                    faceClusterDao.upsert(
+                        ir.jaroo.data.db.entity.FaceCluster(clusterId = id, name = trimmed)
+                    )
+                }
+            }
+            refresh()
+        }
+    }
+
     fun clearAll() {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { faceDao.clear() }
+            withContext(Dispatchers.IO) {
+                faceDao.clear()
+                faceClusterDao.all().forEach { faceClusterDao.delete(it.clusterId) }
+            }
             _state.value = _state.value.copy(
                 selectedCluster = null,
                 results = emptyList(),

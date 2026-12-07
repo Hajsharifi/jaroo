@@ -6,5 +6,6 @@
     <string name="shortcut_apps_long">دیدن سهم اپ‌ها از حافظه</string>
     <string name="shortcut_search">جست‌وجو</string>
     <string name="shortcut_search_long">جست‌وجو در فایل‌ها</string>
+    <string name="compact_widget_description">فضای آزاد را همیشه ببین</string>
     <string name="widget_description">فضای آزاد گوشی و شروع سریع اسکن</string>
 </resources>

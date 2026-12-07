@@ -12,9 +12,14 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.padding
@@ -30,6 +35,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.NavHostController
 import androidx.navigation.navArgument
 import ir.jaroo.ui.apps.AppStorageScreen
 import ir.jaroo.ui.category.CategoryScreen
@@ -76,6 +82,7 @@ fun JarooNavHost(
             currentRoute == "guide" || currentRoute == "appstorage" ||
             currentRoute == "cleanup-guide" ||
             currentRoute == "app-media" || currentRoute == "timeline" || currentRoute == "archive" ||
+            currentRoute == "batch-rename" ||
             currentRoute == "tools" || currentRoute == "storage-map" ||
             currentRoute == "photo-insights" || currentRoute == "color-search" ||
             currentRoute == "location-search" || currentRoute == "auto-tags" ||
@@ -88,44 +95,88 @@ fun JarooNavHost(
         }
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            if (showBar) {
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    tonalElevation = 0.dp
-                ) {
-                    tabs.forEach { tab ->
-                        val selected = currentRoute == tab.route
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                if (!selected) {
-                                    navController.navigate(tab.route) {
-                                        popUpTo("dashboard") { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val wide = maxWidth >= 840.dp
+        if (wide) {
+            Row(Modifier.fillMaxSize()) {
+                if (showBar) {
+                    NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        header = { Text("جارو", fontSize = 16.sp, modifier = Modifier.padding(vertical = 12.dp)) }
+                    ) {
+                        tabs.forEach { tab ->
+                            val selected = currentRoute == tab.route
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = {
+                                    if (!selected) {
+                                        navController.navigate(tab.route) {
+                                            popUpTo("dashboard") { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
                                     }
-                                }
-                            },
-                            icon = {
-                                Icon(
-                                    imageVector = tab.icon,
-                                    contentDescription = tab.label
-                                )
-                            },
-                            label = { Text(tab.label, fontSize = 10.sp) }
-                        )
+                                },
+                                icon = {
+                                    Icon(
+                                        imageVector = tab.icon,
+                                        contentDescription = tab.label
+                                    )
+                                },
+                                label = { Text(tab.label, fontSize = 11.sp) }
+                            )
+                        }
                     }
                 }
+                NavHostContent(navController, Modifier.weight(1f))
+            }
+        } else {
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.background,
+                bottomBar = {
+                    if (showBar) {
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            tonalElevation = 0.dp
+                        ) {
+                            tabs.forEach { tab ->
+                                val selected = currentRoute == tab.route
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = {
+                                        if (!selected) {
+                                            navController.navigate(tab.route) {
+                                                popUpTo("dashboard") { saveState = true }
+                                                launchSingleTop = true
+                                                restoreState = true
+                                            }
+                                        }
+                                    },
+                                    icon = {
+                                        Icon(
+                                            imageVector = tab.icon,
+                                            contentDescription = tab.label
+                                        )
+                                    },
+                                    label = { Text(tab.label, fontSize = 10.sp) }
+                                )
+                            }
+                        }
+                    }
+                }
+            ) { padding ->
+                NavHostContent(navController, Modifier.padding(padding))
             }
         }
-    ) { padding ->
+    }
+}
+
+@Composable
+private fun NavHostContent(navController: NavHostController, modifier: Modifier = Modifier) {
         NavHost(
             navController = navController,
             startDestination = "dashboard",
-            modifier = Modifier.padding(padding),
+            modifier = modifier,
             enterTransition = {
                 fadeIn(tween(220)) + scaleIn(initialScale = 0.98f, animationSpec = tween(220))
             },
@@ -189,6 +240,9 @@ fun JarooNavHost(
             composable("archive") {
                 ir.jaroo.ui.archive.ArchiveScreen(onBack = { navController.popBackStack() })
             }
+            composable("batch-rename") {
+                ir.jaroo.ui.batchrename.BatchRenameScreen(onBack = { navController.popBackStack() })
+            }
             composable("tools") {
                 ToolsScreen(
                     onBack = { navController.popBackStack() },
@@ -201,7 +255,8 @@ fun JarooNavHost(
                     onOpenOcr = { navController.navigate("ocr") },
                     onOpenAppMedia = { navController.navigate("app-media") },
                     onOpenTimeline = { navController.navigate("timeline") },
-                    onOpenArchive = { navController.navigate("archive") }
+                    onOpenArchive = { navController.navigate("archive") },
+                    onOpenBatchRename = { navController.navigate("batch-rename") }
                 )
             }
             composable("storage-map") {
@@ -227,4 +282,3 @@ fun JarooNavHost(
             }
         }
     }
-}

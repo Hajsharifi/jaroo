@@ -11,6 +11,7 @@ import ir.jaroo.data.db.dao.EmptyFolderDao
 import ir.jaroo.data.db.dao.ExplanationDao
 import ir.jaroo.data.db.dao.DocumentChunkDao
 import ir.jaroo.data.db.dao.DocumentSummaryDao
+import ir.jaroo.data.db.dao.FaceClusterDao
 import ir.jaroo.data.db.dao.FaceSampleDao
 import ir.jaroo.data.db.dao.FileDao
 import ir.jaroo.data.db.dao.PhotoMetadataDao
@@ -25,6 +26,7 @@ import ir.jaroo.data.db.entity.EmptyFolder
 import ir.jaroo.data.db.entity.Explanation
 import ir.jaroo.data.db.entity.DocumentChunk
 import ir.jaroo.data.db.entity.DocumentSummary
+import ir.jaroo.data.db.entity.FaceCluster
 import ir.jaroo.data.db.entity.FaceSample
 import ir.jaroo.data.db.entity.FileTag
 import ir.jaroo.data.db.entity.FileTagCrossRef
@@ -52,10 +54,11 @@ import ir.jaroo.data.db.entity.TrashEntry
         PhotoMetadata::class,
         PhotoTag::class,
         FaceSample::class,
+        FaceCluster::class,
         DocumentChunk::class,
         DocumentSummary::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -72,6 +75,7 @@ abstract class JarooDatabase : RoomDatabase() {
     abstract fun photoMetadataDao(): PhotoMetadataDao
     abstract fun photoTagDao(): PhotoTagDao
     abstract fun faceSampleDao(): FaceSampleDao
+    abstract fun faceClusterDao(): FaceClusterDao
     abstract fun documentChunkDao(): DocumentChunkDao
     abstract fun documentSummaryDao(): DocumentSummaryDao
 

@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import ir.jaroo.data.repo.SettingsRepository
+import ir.jaroo.ui.lock.PinGate
 import ir.jaroo.ui.nav.JarooNavHost
 import ir.jaroo.ui.onboarding.OnboardingScreen
 import ir.jaroo.ui.theme.JarooTheme
@@ -92,6 +93,7 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
+                  PinGate {
                     val hasAccess by accessGranted
                     var firstRunDone by remember { mutableStateOf<Boolean?>(null) }
                     val scope = rememberCoroutineScope()
@@ -139,6 +141,7 @@ class MainActivity : ComponentActivity() {
                             onInitialRouteConsumed = { initialRoute.value = null }
                         )
                     }
+                  }
                 }
             }
         }
