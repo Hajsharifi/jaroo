@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -95,7 +96,7 @@ private fun HeaderBlock(state: DashboardState) {
         modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("جارو", fontSize = 32.sp, fontWeight = FontWeight.Bold)
+        Text("جارو", fontSize = 32.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
         Text(
             if (state.hasCompletedScan) "حافظه‌ات را مرتب نگه دار" else "مشاور حافظهٔ اندروید",
             fontSize = 13.sp,

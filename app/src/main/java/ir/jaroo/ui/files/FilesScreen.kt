@@ -161,6 +161,38 @@ fun FilesScreen(onBack: () -> Unit = {}) {
                     )
                 }
             }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 2.dp)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(
+                    "بزرگ‌تر از ۱۰ مگابایت",
+                    "بزرگ‌تر از ۱۰۰ مگابایت",
+                    "جدیدتر از ۳۰ روز",
+                    "قدیمی‌تر از ۳۰ روز"
+                ).forEach { phrase ->
+                    val active = state.query.contains(phrase)
+                    FilterChip(
+                        selected = active,
+                        onClick = {
+                            val q = state.query
+                            vm.setQuery(
+                                if (active) {
+                                    q.replace(phrase, " ")
+                                        .replace(Regex("\\s+"), " ")
+                                        .trim()
+                                } else {
+                                    (q + " " + phrase).trim()
+                                }
+                            )
+                        },
+                        label = { Text(phrase, fontSize = 10.sp) }
+                    )
+                }
+            }
         }
 
         ModeRow(state.mode, vm::setMode)

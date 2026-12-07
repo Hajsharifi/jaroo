@@ -29,6 +29,8 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -54,7 +56,7 @@ fun StorageMapScreen(onBack: () -> Unit = {}) {
         ) {
             TextButton(onClick = onBack) { Text("← بازگشت") }
             Spacer(Modifier.weight(1f))
-            Text("نقشهٔ حافظه", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("نقشهٔ حافظه", fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
         }
 
         if (state.loading) {

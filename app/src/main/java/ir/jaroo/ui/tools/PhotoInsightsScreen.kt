@@ -24,6 +24,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -44,7 +46,7 @@ fun PhotoInsightsScreen(onBack: () -> Unit = {}) {
         ) {
             TextButton(onClick = onBack) { Text("← بازگشت") }
             Spacer(Modifier.weight(1f))
-            Text("تحلیل عکس‌ها", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("تحلیل عکس‌ها", fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
         }
 
         Card(modifier = Modifier.fillMaxWidth()) {
