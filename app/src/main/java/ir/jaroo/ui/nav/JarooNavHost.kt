@@ -75,6 +75,7 @@ fun JarooNavHost(
         !(currentRoute.startsWith("category") || currentRoute == "files" ||
             currentRoute == "guide" || currentRoute == "appstorage" ||
             currentRoute == "cleanup-guide" ||
+            currentRoute == "app-media" || currentRoute == "timeline" ||
             currentRoute == "tools" || currentRoute == "storage-map" ||
             currentRoute == "photo-insights" || currentRoute == "color-search" ||
             currentRoute == "location-search" || currentRoute == "auto-tags" ||
@@ -179,6 +180,12 @@ fun JarooNavHost(
                     onOpenCategory = { tag -> navController.navigate("category/$tag") }
                 )
             }
+            composable("app-media") {
+                ir.jaroo.ui.appmedia.AppMediaScreen(onBack = { navController.popBackStack() })
+            }
+            composable("timeline") {
+                ir.jaroo.ui.timeline.TimelineScreen(onBack = { navController.popBackStack() })
+            }
             composable("tools") {
                 ToolsScreen(
                     onBack = { navController.popBackStack() },
@@ -188,7 +195,9 @@ fun JarooNavHost(
                     onOpenLocationSearch = { navController.navigate("location-search") },
                     onOpenAutoTags = { navController.navigate("auto-tags") },
                     onOpenFaces = { navController.navigate("faces") },
-                    onOpenOcr = { navController.navigate("ocr") }
+                    onOpenOcr = { navController.navigate("ocr") },
+                    onOpenAppMedia = { navController.navigate("app-media") },
+                    onOpenTimeline = { navController.navigate("timeline") }
                 )
             }
             composable("storage-map") {

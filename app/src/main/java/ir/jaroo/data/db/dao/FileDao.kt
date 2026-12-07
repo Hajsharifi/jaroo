@@ -28,6 +28,12 @@ interface FileDao {
     @Query("SELECT * FROM scanned_files WHERE scanSessionId = :sessionId AND isDeleted = 0 ORDER BY sizeBytes DESC")
     fun getBySession(sessionId: Long): Flow<List<ScannedFile>>
 
+    @Query("SELECT * FROM scanned_files WHERE scanSessionId = :sessionId AND kind = 'PHOTO' AND isDeleted = 0")
+    suspend fun getPhotosBySession(sessionId: Long): List<ScannedFile>
+
+    @Query("SELECT * FROM scanned_files WHERE scanSessionId = :sessionId AND kind = 'PHOTO' AND isDeleted = 0")
+    fun observePhotosBySession(sessionId: Long): kotlinx.coroutines.flow.Flow<List<ScannedFile>>
+
     @Query("SELECT * FROM scanned_files WHERE scanSessionId = :sessionId AND isDeleted = 0")
     suspend fun getAllBySession(sessionId: Long): List<ScannedFile>
 

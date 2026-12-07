@@ -52,7 +52,9 @@ fun ToolsScreen(
     onOpenLocationSearch: () -> Unit = {},
     onOpenAutoTags: () -> Unit = {},
     onOpenFaces: () -> Unit = {},
-    onOpenOcr: () -> Unit = {}
+    onOpenOcr: () -> Unit = {},
+    onOpenAppMedia: () -> Unit = {},
+    onOpenTimeline: () -> Unit = {}
 ) {
     val tools = listOf(
         Tool("🗺", "نقشهٔ حافظه", "پوشه‌های بزرگ روی یک نقشهٔ رنگی", onOpenStorageMap),
@@ -61,7 +63,9 @@ fun ToolsScreen(
         Tool("📍", "جست‌وجو با مکان", "عکس‌های هر شهر از روی GPS", onOpenLocationSearch),
         Tool("🏷", "برچسب خودکار", "ساحل، غذا، حیوان و…", onOpenAutoTags),
         Tool("👤", "خوشه‌بندی چهره", "گروه‌بندی محلی و آزمایشی", onOpenFaces),
-        Tool("🔤", "OCR فارسی و انگلیسی", "خواندن متن از عکس", onOpenOcr)
+        Tool("🔤", "OCR فارسی و انگلیسی", "خواندن متن از عکس", onOpenOcr),
+        Tool("📦", "مدیای اپ‌ها", "واتساپ و تلگرام، تفکیک‌شده بر اساس نوع", onOpenAppMedia),
+        Tool("🗓", "نمای زمانی عکس‌ها", "کدام ماه بیشترین عکس را دارد", onOpenTimeline)
     )
 
     LazyVerticalGrid(

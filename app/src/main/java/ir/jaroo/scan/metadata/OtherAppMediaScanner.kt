@@ -1,6 +1,7 @@
 package ir.jaroo.scan.metadata
 
 import android.os.Environment
+import ir.jaroo.util.OtherAppMedia
 import java.io.File
 
 /**
@@ -20,21 +21,20 @@ class OtherAppMediaScanner(private val storageRoot: File) {
     private val mediaRoot: File = File(storageRoot, "Android/media")
 
     /** Total bytes per owning package. Unreadable folders are skipped. */
-    fun scan(): Map<String, Long> {
-        val packages = mediaRoot.listFiles()?.filter { it.isDirectory } ?: return emptyMap()
-        val totals = LinkedHashMap<String, Long>()
+    fun scan(): Map<String, Long> = OtherAppMedia.aggregateByPackage(scanFiles())
+
+    /** Every media file below `Android/media`, with its size. */
+    fun scanFiles(): List<OtherAppMedia.FileSize> {
+        val packages = mediaRoot.listFiles()?.filter { it.isDirectory } ?: return emptyList()
+        val files = mutableListOf<OtherAppMedia.FileSize>()
         packages.forEach { packageDir ->
-            val packageName = packageDir.name
-            if (packageName.isBlank()) return@forEach
-            val size = sizeOf(packageDir)
-            if (size > 0) totals[packageName] = size
+            if (packageDir.name.isBlank()) return@forEach
+            collect(packageDir, files)
         }
-        return totals
+        return files
     }
 
-    /** Sum of every file below [dir]; unreadable entries are ignored. */
-    private fun sizeOf(dir: File): Long {
-        var total = 0L
+    private fun collect(dir: File, out: MutableList<OtherAppMedia.FileSize>) {
         val stack = ArrayDeque<File>()
         stack.addLast(dir)
         while (stack.isNotEmpty()) {
@@ -46,10 +46,9 @@ class OtherAppMediaScanner(private val storageRoot: File) {
                     stack.addLast(child)
                 } else {
                     val size = runCatching { child.length() }.getOrDefault(0L)
-                    total += size
+                    out += OtherAppMedia.FileSize(child.absolutePath, size)
                 }
             }
         }
-        return total
     }
 }

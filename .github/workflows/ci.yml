@@ -25,3 +25,9 @@ jobs:
 
       - name: Unit tests
         run: ./gradlew testDebugUnitTest --no-daemon --console=plain
+
+      # The release variant compiles different sources (no debug-only code) and
+      # runs the resource shrinker; catching a break here is cheaper than at
+      # publish time. Unsigned on purpose: CI holds no signing key.
+      - name: Release build (unsigned)
+        run: ./gradlew :app:assembleRelease --no-daemon --console=plain
