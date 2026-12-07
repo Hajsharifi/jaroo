@@ -11,6 +11,8 @@ enum class FileCategory {
     OLD_SCREENSHOT,
     LARGE_FILE,
     LARGE_VIDEO,
+    OLD_VIDEO,
+    LARGE_AUDIO,
     OLD_DOWNLOAD,
     OLD_ARCHIVE,
     INSTALLED_APK,
@@ -25,6 +27,8 @@ data class TagConfig(
     val archiveMaxAgeDays: Int = 180,
     val largeFileBytes: Long = 100L * 1024 * 1024,
     val largeVideoBytes: Long = 200L * 1024 * 1024,
+    val oldVideoMaxAgeDays: Int = 365,
+    val largeAudioBytes: Long = 50L * 1024 * 1024,
     val blurThreshold: Double = 80.0,
     val ownPackageName: String = "ir.jaroo"
 )
@@ -74,6 +78,18 @@ object HeuristicTaggers {
 
         if (isVideo(lowerName, meta) && file.sizeBytes >= config.largeVideoBytes) {
             tags += FileCategory.LARGE_VIDEO
+        }
+
+        // A video nobody opened for a year is a strong "you probably don't need
+        // this" signal, even when it is not huge.
+        if (isVideo(lowerName, meta) && ageDays >= config.oldVideoMaxAgeDays) {
+            tags += FileCategory.OLD_VIDEO
+        }
+
+        if (FileKinds.of(name, meta?.mimeType) == FileKind.AUDIO &&
+            file.sizeBytes >= config.largeAudioBytes
+        ) {
+            tags += FileCategory.LARGE_AUDIO
         }
 
         if (lowerName.endsWith(".apk")) {

@@ -555,6 +555,8 @@ private fun categoryEmoji(tag: String): String = when (tag) {
     "OLD_SCREENSHOT" -> "📱"
     "LARGE_FILE" -> "📦"
     "LARGE_VIDEO" -> "🎬"
+    "OLD_VIDEO" -> "🎞"
+    "LARGE_AUDIO" -> "🎧"
     "OLD_DOWNLOAD" -> "⬇️"
     "OLD_ARCHIVE" -> "🗜"
     "INSTALLED_APK" -> "🤖"

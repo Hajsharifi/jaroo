@@ -150,4 +150,36 @@ class HeuristicTaggersTest {
         val meta = FileMeta(mimeType = "image/jpeg")
         assertFalse(FileCategory.BLURRY in tags(f, meta, blurScore = 900.0))
     }
+
+    @Test
+    fun aVideoOlderThanAYearIsSuggested() {
+        val f = file("/storage/emulated/0/Movies/old.mp4", ageDays = 400)
+        val meta = FileMeta(mimeType = "video/mp4")
+
+        assertTrue(FileCategory.OLD_VIDEO in tags(f, meta))
+    }
+
+    @Test
+    fun aRecentVideoIsNotSuggestedAsOld() {
+        val f = file("/storage/emulated/0/Movies/new.mp4", ageDays = 10)
+        val meta = FileMeta(mimeType = "video/mp4")
+
+        assertFalse(FileCategory.OLD_VIDEO in tags(f, meta))
+    }
+
+    @Test
+    fun aLargeAudioFileIsSuggested() {
+        val f = file("/storage/emulated/0/Podcasts/ep.mp3", size = 80L * 1024 * 1024)
+        val meta = FileMeta(mimeType = "audio/mpeg")
+
+        assertTrue(FileCategory.LARGE_AUDIO in tags(f, meta))
+    }
+
+    @Test
+    fun aSmallAudioFileIsNotSuggested() {
+        val f = file("/storage/emulated/0/Podcasts/short.mp3", size = 2L * 1024 * 1024)
+        val meta = FileMeta(mimeType = "audio/mpeg")
+
+        assertFalse(FileCategory.LARGE_AUDIO in tags(f, meta))
+    }
 }

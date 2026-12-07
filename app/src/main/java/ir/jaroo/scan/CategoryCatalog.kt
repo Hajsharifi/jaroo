@@ -43,6 +43,16 @@ object CategoryCatalog {
             "ویدیوها بیشترین حجم را اشغال می‌کنند؛ اگر نسخهٔ اصلی جای دیگری داری، حذفشان فضای زیادی آزاد می‌کند.",
             priority = 85
         ),
+        FileCategory.OLD_VIDEO.name to Info(
+            "ویدیوهای قدیمی",
+            "ویدیوهایی که بیش از یک سال دست نخورده‌اند؛ معمولاً دیگر لازم نیستند.",
+            priority = 70
+        ),
+        FileCategory.LARGE_AUDIO.name to Info(
+            "فایل‌های صوتی بزرگ",
+            "پادکست‌ها و ضبط‌های صوتی حجیم که اغلب یک‌بار شنیده شده‌اند.",
+            priority = 55
+        ),
         FileCategory.OLD_DOWNLOAD.name to Info(
             "دانلودهای قدیمی",
             "فایل‌های پوشهٔ دانلود که مدت‌هاست دست نخورده‌اند؛ اغلب یک‌بار مصرف بوده‌اند.",
@@ -76,8 +86,10 @@ object CategoryCatalog {
         FileCategory.DUPLICATE_EXACT.name,
         FileCategory.LARGE_VIDEO.name,
         FileCategory.LARGE_FILE.name,
+        FileCategory.OLD_VIDEO.name,
         FileCategory.DUPLICATE_NEAR.name,
         FileCategory.BLURRY.name,
+        FileCategory.LARGE_AUDIO.name,
         FileCategory.OLD_SCREENSHOT.name,
         FileCategory.OLD_DOWNLOAD.name,
         FileCategory.OLD_ARCHIVE.name,
