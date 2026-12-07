@@ -31,7 +31,7 @@ android {
         applicationId = "ir.jaroo"
         minSdk = 31
         targetSdk = 36
-        versionCode = 38
+        versionCode = 39
         versionName = "1.1.0"
         vectorDrawables.useSupportLibrary = true
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
