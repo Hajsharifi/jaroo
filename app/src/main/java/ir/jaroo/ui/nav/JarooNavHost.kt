@@ -75,7 +75,7 @@ fun JarooNavHost(
         !(currentRoute.startsWith("category") || currentRoute == "files" ||
             currentRoute == "guide" || currentRoute == "appstorage" ||
             currentRoute == "cleanup-guide" ||
-            currentRoute == "app-media" || currentRoute == "timeline" ||
+            currentRoute == "app-media" || currentRoute == "timeline" || currentRoute == "archive" ||
             currentRoute == "tools" || currentRoute == "storage-map" ||
             currentRoute == "photo-insights" || currentRoute == "color-search" ||
             currentRoute == "location-search" || currentRoute == "auto-tags" ||
@@ -186,6 +186,9 @@ fun JarooNavHost(
             composable("timeline") {
                 ir.jaroo.ui.timeline.TimelineScreen(onBack = { navController.popBackStack() })
             }
+            composable("archive") {
+                ir.jaroo.ui.archive.ArchiveScreen(onBack = { navController.popBackStack() })
+            }
             composable("tools") {
                 ToolsScreen(
                     onBack = { navController.popBackStack() },
@@ -197,7 +200,8 @@ fun JarooNavHost(
                     onOpenFaces = { navController.navigate("faces") },
                     onOpenOcr = { navController.navigate("ocr") },
                     onOpenAppMedia = { navController.navigate("app-media") },
-                    onOpenTimeline = { navController.navigate("timeline") }
+                    onOpenTimeline = { navController.navigate("timeline") },
+                    onOpenArchive = { navController.navigate("archive") }
                 )
             }
             composable("storage-map") {

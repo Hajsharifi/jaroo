@@ -38,6 +38,21 @@ gh release create v1.1.0-beta.N --title "جارو ۱.۱ — پیش‌نمایش 
 gh api repos/Hajsharifi/jaroo/releases/latest --jq '.tag_name + " " + .name'
 ```
 
+## کلید امضا — تعویض در بتا ۴۰
+
+کلید قبلی (fingerprint `bd1d6913…`) در پاک‌سازی ناخواستهٔ محیط از بین رفت.
+از **بتا ۴۰** به بعد امضا با کلید تازه انجام می‌شود:
+
+```
+SHA-256: 1D236290E061DDEB1633B927F97A85EF148D17A89FE1989EE92019B61CF8B4FE
+DN:      CN=Jaroo, OU=Personal, O=Jaroo, L=Tehran, ST=Tehran, C=IR
+```
+
+کاربران باید نسخهٔ قبلی را **حذف و دوباره نصب** کنند؛ اندروید امضای متفاوت را
+قبول نمی‌کند. بتا ۱ تا ۳۹ با کلید قدیمی امضا شده‌اند.
+
+**کلید جدید باید فوراً بکاپ گرفته شود** (`keystore/release.keystore` در `.gitignore` است).
+
 ## یادداشت‌ها
 
 - هرگز `--prerelease` استفاده نکن؛ «beta» بودن فقط در نام و تگ می‌ماند.
