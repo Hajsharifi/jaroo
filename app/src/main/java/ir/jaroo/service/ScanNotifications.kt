@@ -12,6 +12,7 @@ object ScanNotifications {
 
     const val CHANNEL_ID = "jaroo_scan"
     const val REMINDER_CHANNEL_ID = "jaroo_reminder"
+    const val RESULT_CHANNEL_ID = "jaroo_scan_result"
     const val NOTIFICATION_ID = 1001
     const val REMINDER_ID = 1002
 
@@ -36,6 +37,18 @@ object ScanNotifications {
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
             description = "یادآوری دوره‌ای برای اسکن حافظه"
+        }
+        manager.createNotificationChannel(channel)
+    }
+
+    fun ensureResultChannel(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val channel = NotificationChannel(
+            RESULT_CHANNEL_ID,
+            "نتیجهٔ اسکن",
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = "وقتی اسکن تمام می‌شود"
         }
         manager.createNotificationChannel(channel)
     }
@@ -87,7 +100,7 @@ object ScanNotifications {
         .build()
 
     fun failedNotification(context: Context, message: String) =
-        NotificationCompat.Builder(context, CHANNEL_ID)
+        NotificationCompat.Builder(context, RESULT_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_search)
             .setContentTitle("اسکن جارو ناموفق بود")
             .setContentText(message)
@@ -100,9 +113,20 @@ object ScanNotifications {
         bytesScanned: Long,
         duplicateGroups: Int = 0,
         openDuplicates: android.app.PendingIntent? = null
-    ) = NotificationCompat.Builder(context, CHANNEL_ID)
+    ) = NotificationCompat.Builder(context, RESULT_CHANNEL_ID)
         .setSmallIcon(android.R.drawable.ic_menu_search)
         .setContentTitle("اسکن جارو پایان یافت")
+        .setContentIntent(
+            android.app.PendingIntent.getActivity(
+                context,
+                6,
+                android.content.Intent(context, ir.jaroo.MainActivity::class.java)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                        android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                android.app.PendingIntent.FLAG_IMMUTABLE or
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT
+            )
+        )
         .setContentText(
             if (duplicateGroups > 0) {
                 "${filesSeen.toString().toPersianDigits()} فایل بررسی شد · " +

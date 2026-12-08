@@ -33,14 +33,24 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     private val _state = MutableStateFlow(DashboardState())
     val state: StateFlow<DashboardState> = _state.asStateFlow()
 
+    /** Set when a scan just reached 100%, so refresh() runs once per completion. */
+    private var completionFetched = false
+
     init {
         viewModelScope.launch {
             ScanProgressBus.progress.collect { progress ->
                 if (progress == null) return@collect
+                val finished = !progress.paused && progress.overallPercent >= 100f
                 _state.value = _state.value.copy(
                     progress = progress,
                     scanning = !progress.paused && progress.overallPercent < 100f
                 )
+                if (finished && !completionFetched) {
+                    completionFetched = true
+                    refresh()
+                } else if (!finished) {
+                    completionFetched = false
+                }
             }
         }
     }

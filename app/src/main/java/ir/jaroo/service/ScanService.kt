@@ -84,6 +84,7 @@ class ScanService : Service() {
         val settings = SettingsRepository(this)
         val progressStore = DataStoreScanProgressStore(settings)
         ScanNotifications.ensureChannel(this)
+        ScanNotifications.ensureResultChannel(this)
         startForeground(
             ScanNotifications.NOTIFICATION_ID,
             ScanNotifications.progressNotification(
@@ -153,6 +154,8 @@ class ScanService : Service() {
                 )
 
                 if (result.completed) {
+                    // A finished scan must not look resumable on the next launch.
+                    runCatching { settings.clearScanProgress() }
                     // Keep the current and the previous session; older ones only
                     // duplicate rows and make every query slower.
                     runCatching {
@@ -274,6 +277,8 @@ class ScanService : Service() {
         StorageWidgetProvider.updateAll(this)
         CompactWidgetProvider.updateAll(this)
         val manager = getSystemService(NotificationManager::class.java)
+        // The persistent progress notification must not outlive the scan.
+        manager?.cancel(ScanNotifications.NOTIFICATION_ID)
         val notification = if (error != null) {
             ScanNotifications.failedNotification(this, error)
         } else {
